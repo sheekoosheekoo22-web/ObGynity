@@ -266,7 +266,7 @@ let SK='obg2';
 const BLANK=()=>({a:0,c:0,done:{},bm:{},know:{},hl:{},ink:{},pos:{},last:null,qs:{},log:[],theme:null});
 let st=BLANK();
 try{Object.assign(st,JSON.parse(localStorage.getItem(SK))||{})}catch(e){}
-const save=()=>{try{localStorage.setItem(SK,JSON.stringify(st))}catch(e){}};
+const save=()=>{st._t=Date.now();try{localStorage.setItem(SK,JSON.stringify(st))}catch(e){}typeof syncSoon=='function'&&syncSoon()};
 let toastT;const toast=t=>{$('toast').textContent=t;$('toast').classList.add('s');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('s'),2200)};
 const theme=()=>{const d=st.theme?st.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.dataset.theme=d?'dark':'light';document.querySelector('meta[name=theme-color]').content=d?'#0c1522':'#ffffff'};
 
@@ -543,67 +543,94 @@ $('abt').innerHTML=ic('info');$('abt').onclick=()=>{if(!cur||cur[0]!=='about')go
 $('theme').innerHTML=ic('moon');$('theme').onclick=()=>{st.theme=document.documentElement.dataset.theme==='dark'?'light':'dark';save();theme()};
 addEventListener('scroll',()=>{if(cur&&cur[0]==='read'){const h=document.documentElement;$('bar').style.width=(h.scrollTop/(h.scrollHeight-h.clientHeight||1)*100)+'%'}});
 
-/* ---------- accounts & profile (stored on this device) ---------- */
+/* ---------- cloud accounts (Supabase) ---------- */
 P.user='M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6';
-const ACC={get u(){try{return JSON.parse(localStorage.getItem('obg_users'))||{}}catch(e){return{}}},set u(v){try{localStorage.setItem('obg_users',JSON.stringify(v))}catch(e){toast('Storage full – try a smaller photo')}},
- get me(){try{return localStorage.getItem('obg_sess')}catch(e){return null}},set me(v){try{v?localStorage.setItem('obg_sess',v):localStorage.removeItem('obg_sess')}catch(e){}}};
+const SB='https://ajptkrwblrqbdilnsklb.supabase.co',SBK='sb_publishable_32jkRNvS4BUWlC_-oc8vJw_N866cjay',HERE=location.origin+location.pathname;
+const LS={g:k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},s:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const escA=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function hash(p,salt){const t=salt+'|'+p;if(crypto.subtle){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
- let h=2166136261;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619)}return'f'+(h>>>0).toString(16)}
-const meU=()=>ACC.u[ACC.me];
-function paintMe(){const u=meU();$('me').innerHTML=u?(u.pic?`<img src="${u.pic}" alt="">`:escA(u.name||u.user)[0].toUpperCase()):ic('user')}
-function enter(uid){ACC.me=uid;SK=uid?'obg2:'+uid:'obg2';
- if(uid){try{if(!localStorage.getItem(SK)&&localStorage.getItem('obg2')&&!localStorage.getItem('obg_mig')){localStorage.setItem(SK,localStorage.getItem('obg2'));localStorage.setItem('obg_mig','1')}}catch(e){}}
+let sess=LS.g('obg_sess2'),prof=LS.g('obg_prof'),pushT;
+const MSG={'Invalid login credentials':'Wrong email or password','Email not confirmed':'Please confirm your email first (check your inbox)','User already registered':'This email already has an account'};
+async function api(path,o={},auth=true){if(auth&&sess)await fresh();const h={apikey:SBK,'Content-Type':'application/json',...(o.h||{})};if(auth&&sess)h.Authorization='Bearer '+sess.access_token;
+ const r=await fetch(SB+path,{method:o.m||'GET',headers:h,body:o.raw||(o.b!==undefined?JSON.stringify(o.b):undefined)});const t=await r.text();let j;try{j=t?JSON.parse(t):null}catch(e){j=t}
+ if(!r.ok){const m=j&&(j.msg||j.message||j.error_description||j.error)||'Error '+r.status;throw new Error(MSG[m]||(/duplicate|unique|saving new user/i.test(m)?'Username already taken':m))}return j}
+function setSess(j){sess=j?{access_token:j.access_token,refresh_token:j.refresh_token,expires_at:j.expires_at||Math.floor(Date.now()/1e3)+(+j.expires_in||3600),uid:j.user?j.user.id:sess&&sess.uid,email:j.user?j.user.email:sess&&sess.email}:null;LS.s('obg_sess2',sess)}
+async function fresh(){if(sess.expires_at*1e3>Date.now()+6e4)return;setSess(await api('/auth/v1/token?grant_type=refresh_token',{m:'POST',b:{refresh_token:sess.refresh_token}},false))}
+const prq=()=>`/rest/v1/profiles?id=eq.${sess.uid}`;
+function paintMe(){$('me').innerHTML=sess&&prof?(prof.avatar_url?`<img src="${escA(prof.avatar_url)}" alt="">`:escA(prof.full_name||prof.username||'?')[0].toUpperCase()):ic('user')}
+async function push(){if(!sess||!navigator.onLine)return;try{await api(prq(),{m:'PATCH',b:{progress:st}})}catch(e){}}
+function syncSoon(){if(!sess)return;clearTimeout(pushT);pushT=setTimeout(push,4000)}
+async function online(){if(!sess||!navigator.onLine)return;try{prof=(await api(prq()+'&select=*'))[0]||prof;LS.s('obg_prof',prof);paintMe();
+ const p=prof&&prof.progress;if(p&&(p._t||0)>(st._t||0)){st=Object.assign(BLANK(),p);localStorage.setItem(SK,JSON.stringify(st));theme();fontSize();cur&&render(...cur)}else push();
+ if(cur&&cur[0]==='profile')render('profile')}catch(e){}}
+addEventListener('online',online);
+function enter(){SK=sess?'obg2:'+sess.uid:'obg2';
+ if(sess){try{if(!localStorage.getItem(SK)&&localStorage.getItem('obg2')&&!localStorage.getItem('obg_mig')){localStorage.setItem(SK,localStorage.getItem('obg2'));localStorage.setItem('obg_mig','1')}}catch(e){}}
  st=BLANK();try{Object.assign(st,JSON.parse(localStorage.getItem(SK))||{})}catch(e){}
- $('auth').hidden=true;theme();fontSize();paintMe();tab('home');const u=meU();if(u)toast('Welcome, '+(u.name||u.user))}
-function authUI(mode){const a=$('auth');a.hidden=false;const up=mode==='up';
- a.innerHTML=`<div class="box"><div class="hero"><img src="${LOGO}" alt=""><b>${up?'Create account':'Welcome back'}</b><span>${up?'Your progress is saved to your account':'Sign in to continue'}</span></div>
- ${up?`<label class="fld"><span>Full name</span><input id="aN" autocomplete="name"></label><label class="fld"><span>Username</span><input id="aU" autocapitalize="none" autocomplete="username" placeholder="e.g. mishkah_43"></label>`:''}
- <label class="fld"><span>${up?'Email':'Email or username'}</span><input id="aE" type="${up?'email':'text'}" autocapitalize="none" autocomplete="email"></label>
- <label class="fld"><span>Password</span><input id="aP" type="password" autocomplete="${up?'new-password':'current-password'}"></label>
- ${up?'<label class="fld"><span>Confirm password</span><input id="aP2" type="password" autocomplete="new-password"></label>':''}
- <div class="err" id="aErr"></div><button class="btn pr" id="aGo">${up?'Sign up':'Sign in'}</button>
- <p class="mut" style="text-align:center">${up?'Have an account?':'New here?'} <button class="lnk" id="aSw">${up?'Sign in':'Create account'}</button></p>
- <button class="btn wd" id="aGuest">Continue as guest</button></div>`;
- const err=t=>$('aErr').textContent=t;
- $('aSw').onclick=()=>authUI(up?'in':'up');$('aGuest').onclick=()=>enter(null);
+ $('auth').hidden=true;theme();fontSize();paintMe();tab('home');online()}
+function authUI(mode){const a=$('auth');a.hidden=false;const up=mode==='up',fg=mode==='forgot',rs=mode==='reset';
+ const H={in:['Welcome back','Sign in to sync your progress'],up:['Create account','Your progress follows you on every device'],forgot:['Reset password','We’ll email you a reset link'],reset:['New password','Choose a new password']}[mode];
+ a.innerHTML=`<div class="box"><div class="hero"><img src="${LOGO}" alt=""><b>${H[0]}</b><span>${H[1]}</span></div>
+ ${up?`<label class="fld"><span>Full name</span><input id="aN" autocomplete="name"></label><label class="fld"><span>Username</span><input id="aU" autocapitalize="none" placeholder="e.g. mishkah_43"></label>`:''}
+ ${rs?'':`<label class="fld"><span>Email</span><input id="aE" type="email" autocapitalize="none" autocomplete="email"></label>`}
+ ${fg?'':`<label class="fld"><span>Password</span><input id="aP" type="password" autocomplete="${mode==='in'?'current':'new'}-password"></label>`}
+ ${up||rs?'<label class="fld"><span>Confirm password</span><input id="aP2" type="password" autocomplete="new-password"></label>':''}
+ <div class="err" id="aErr"></div><button class="btn pr" id="aGo">${{in:'Sign in',up:'Sign up',forgot:'Send reset link',reset:'Save password'}[mode]}</button>
+ ${mode==='in'?'<p style="text-align:center"><button class="lnk" id="aFg">Forgot password?</button></p>':''}
+ ${rs?'':`<p class="mut" style="text-align:center">${up?'Have an account?':fg?'':'New here?'} <button class="lnk" id="aSw">${up||fg?'Sign in':'Create account'}</button></p><button class="btn wd" id="aGuest">Continue as guest (offline only)</button>`}</div>`;
+ const err=t=>{$('aErr').style.color='';$('aErr').textContent=t},v=id=>($(id)||{}).value||'';
+ if($('aSw'))$('aSw').onclick=()=>authUI(up||fg?'in':'up');if($('aFg'))$('aFg').onclick=()=>authUI('forgot');
+ if($('aGuest'))$('aGuest').onclick=()=>{LS.s('obg_guest',1);setSess(null);enter()};
  a.onkeydown=e=>{if(e.key==='Enter')$('aGo').click()};
- $('aGo').onclick=async()=>{const U=ACC.u,e=$('aE').value.trim().toLowerCase(),p=$('aP').value;
-  if(up){const n=$('aN').value.trim(),un=$('aU').value.trim().toLowerCase();
-   if(!n)return err('Enter your name');if(!/^[a-z0-9_.]{3,20}$/.test(un))return err('Username: 3–20 letters, numbers, _ or .');
-   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))return err('Enter a valid email');if(p.length<6)return err('Password must be at least 6 characters');
-   if(p!==$('aP2').value)return err('Passwords don’t match');
-   if(Object.values(U).some(x=>x.email===e))return err('This email already has an account');if(Object.values(U).some(x=>x.user===un))return err('Username taken');
-   const id='u'+Date.now().toString(36),salt=Math.random().toString(36).slice(2);U[id]={name:n,user:un,email:e,salt,h:await hash(p,salt),joined:Date.now()};ACC.u=U;enter(id)}
-  else{const id=Object.keys(U).find(k=>U[k].email===e||U[k].user===e);if(!id||U[id].h!==await hash(p,U[id].salt))return err('Wrong email/username or password');enter(id)}}}
-function photo(f){if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),z=256,k=Math.min(im.width,im.height);c.width=c.height=z;
- c.getContext('2d').drawImage(im,(im.width-k)/2,(im.height-k)/2,k,k,0,0,z,z);const U=ACC.u;U[ACC.me].pic=c.toDataURL('image/jpeg',.85);ACC.u=U;paintMe();render('profile')};im.src=r.result};r.readAsDataURL(f)}
-V.profile=()=>{title('My Profile');const u=meU();
- if(!u){m.innerHTML=`<div class="card" style="text-align:center"><div class="av">${ic('user')}</div><h2>You’re using ObGynity as a guest</h2><p class="mut">Create an account to get a profile and keep your progress under your name.</p><button class="btn pr" id="pIn">Sign in / Create account</button></div>`;$('pIn').onclick=()=>authUI('in');return}
- const acc=st.a?Math.round(st.c/st.a*100):0;
- m.innerHTML=`<div style="text-align:center"><label class="av" title="Change photo">${u.pic?`<img src="${u.pic}" alt="">`:escA(u.name||u.user)[0].toUpperCase()}<input type="file" accept="image/*" id="pPic" hidden></label>
- <h2 style="margin:10px 0 0">${escA(u.name)}</h2><div class="mut">@${escA(u.user)} · ${escA(u.email)}</div>${u.bio?`<p>${escA(u.bio)}</p>`:''}
- <div class="mut">Member since ${new Date(u.joined).toLocaleDateString()}</div>${u.pic?'<button class="lnk" id="pRm">Remove photo</button>':''}</div>
+ $('aGo').onclick=async()=>{const e=v('aE').trim().toLowerCase(),p=v('aP'),go=$('aGo');if(!navigator.onLine)return err('No internet connection');
+  if(!rs&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))return err('Enter a valid email');
+  if((up||rs)&&p.length<6)return err('Password must be at least 6 characters');if((up||rs)&&p!==v('aP2'))return err('Passwords don’t match');
+  go.disabled=true;try{
+   if(fg){await api('/auth/v1/recover?redirect_to='+encodeURIComponent(HERE),{m:'POST',b:{email:e}},false);$('aErr').style.color='var(--ok)';$('aErr').textContent='Check your email for the reset link'}
+   else if(rs){await api('/auth/v1/user',{m:'PUT',b:{password:p}});toast('Password updated');enter()}
+   else if(up){const n=v('aN').trim(),un=v('aU').trim().toLowerCase();if(!n)throw new Error('Enter your name');if(!/^[a-z0-9_.]{3,20}$/.test(un))throw new Error('Username: 3–20 letters, numbers, _ or .');
+    if(!await api('/rest/v1/rpc/username_available',{m:'POST',b:{u:un}},false))throw new Error('Username already taken');
+    const j=await api('/auth/v1/signup?redirect_to='+encodeURIComponent(HERE),{m:'POST',b:{email:e,password:p,data:{username:un,full_name:n}}},false);
+    if(j&&j.access_token){LS.s('obg_guest',null);setSess(j);enter()}else{authUI('in');$('aE').value=e;$('aErr').style.color='var(--ok)';$('aErr').textContent='Account created! Check your email to confirm it, then sign in.'}}
+   else{setSess(await api('/auth/v1/token?grant_type=password',{m:'POST',b:{email:e,password:p}},false));LS.s('obg_guest',null);prof=null;enter()}
+  }catch(x){err(x.message==='Failed to fetch'?'No connection to server':x.message)}go.disabled=false}}
+function photo(f){if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),z=320,k=Math.min(im.width,im.height);c.width=c.height=z;
+ c.getContext('2d').drawImage(im,(im.width-k)/2,(im.height-k)/2,k,k,0,0,z,z);c.toBlob(async b=>{toast('Uploading photo…');const path=`${sess.uid}/${Date.now()}.jpg`;
+  try{await api('/storage/v1/object/avatars/'+path,{m:'POST',raw:b,h:{'Content-Type':'image/jpeg'}});const url=`${SB}/storage/v1/object/public/avatars/${path}`;
+   await api(prq(),{m:'PATCH',b:{avatar_url:url}});prof.avatar_url=url;LS.s('obg_prof',prof);paintMe();toast('Photo updated');render('profile')}catch(x){toast(x.message)}},'image/jpeg',.85)};im.src=r.result};r.readAsDataURL(f)}
+V.profile=()=>{title('My Profile');
+ if(!sess){m.innerHTML=`<div class="card" style="text-align:center"><div class="av">${ic('user')}</div><h2>You’re using ObGynity as a guest</h2><p class="mut">Create an account to get a profile and sync your progress across devices.</p><button class="btn pr" id="pIn">Sign in / Create account</button></div>`;$('pIn').onclick=()=>authUI('in');return}
+ const u=prof||{},acc=st.a?Math.round(st.c/st.a*100):0;
+ m.innerHTML=`<div style="text-align:center"><label class="av" title="Change photo">${u.avatar_url?`<img src="${escA(u.avatar_url)}" alt="">`:escA(u.full_name||'?')[0].toUpperCase()}<input type="file" accept="image/*" id="pPic" hidden></label>
+ <h2 style="margin:10px 0 0">${escA(u.full_name)}</h2><div class="mut">@${escA(u.username)} · ${escA(sess.email)}</div>${u.bio?`<p>${escA(u.bio)}</p>`:''}
+ <div class="mut">${u.created_at?'Member since '+new Date(u.created_at).toLocaleDateString():''} ${navigator.onLine?'· Synced to cloud':'· Offline – will sync later'}</div>${u.avatar_url?'<button class="lnk" id="pRm">Remove photo</button>':''}</div>
  <div class="card pst"><div><b>${st.a}</b><span class="mut">Answered</span></div><div><b>${acc}%</b><span class="mut">Accuracy</span></div><div><b>${Object.keys(st.bm||{}).length}</b><span class="mut">Bookmarks</span></div></div>
- <h2>Basic info</h2><div class="card"><label class="fld"><span>Full name</span><input id="pN" value="${escA(u.name)}"></label><label class="fld"><span>Username</span><input id="pU" autocapitalize="none" value="${escA(u.user)}"></label>
- <label class="fld"><span>University / college</span><input id="pUni" value="${escA(u.uni)}"></label><label class="fld"><span>Batch / year</span><input id="pB" value="${escA(u.batch)}"></label>
+ <h2>Basic info</h2><div class="card"><label class="fld"><span>Full name</span><input id="pN" value="${escA(u.full_name)}"></label><label class="fld"><span>Username</span><input id="pU" autocapitalize="none" value="${escA(u.username)}"></label>
+ <label class="fld"><span>University / college</span><input id="pUni" value="${escA(u.university)}"></label><label class="fld"><span>Batch / year</span><input id="pB" value="${escA(u.batch)}"></label>
  <label class="fld"><span>Bio</span><textarea id="pBio" rows="2">${escA(u.bio)}</textarea></label><div class="err" id="pErr"></div><button class="btn pr" id="pSave">Save changes</button></div>
  <h2>Change password</h2><div class="card"><label class="fld"><span>Current password</span><input id="pO" type="password" autocomplete="current-password"></label><label class="fld"><span>New password</span><input id="pNw" type="password" autocomplete="new-password"></label><div class="err" id="pwErr"></div><button class="btn wd" id="pPw">Update password</button></div>
  <button class="btn wd" id="pOut">Sign out</button><button class="btn wd" id="pDel" style="color:var(--red);border-color:var(--red)">Delete account</button>`;
- $('pPic').onchange=e=>photo(e.target.files[0]);
- if(u.pic)$('pRm').onclick=()=>{const U=ACC.u;delete U[ACC.me].pic;ACC.u=U;paintMe();render('profile')};
- $('pSave').onclick=()=>{const U=ACC.u,me=U[ACC.me],un=$('pU').value.trim().toLowerCase(),n=$('pN').value.trim();
-  if(!n)return $('pErr').textContent='Name can’t be empty';if(!/^[a-z0-9_.]{3,20}$/.test(un))return $('pErr').textContent='Username: 3–20 letters, numbers, _ or .';
-  if(Object.keys(U).some(k=>k!==ACC.me&&U[k].user===un))return $('pErr').textContent='Username taken';
-  Object.assign(me,{name:n,user:un,uni:$('pUni').value.trim(),batch:$('pB').value.trim(),bio:$('pBio').value.trim()});ACC.u=U;paintMe();toast('Profile saved');render('profile')};
- $('pPw').onclick=async()=>{const U=ACC.u,me=U[ACC.me],nw=$('pNw').value;if(me.h!==await hash($('pO').value,me.salt))return $('pwErr').textContent='Current password is wrong';
-  if(nw.length<6)return $('pwErr').textContent='At least 6 characters';me.h=await hash(nw,me.salt);ACC.u=U;$('pO').value=$('pNw').value='';$('pwErr').textContent='';toast('Password updated')};
- $('pOut').onclick=()=>{ACC.me=null;authUI('in')};
- const del=$('pDel');del.onclick=()=>{if(!del.dataset.sure){del.dataset.sure=1;del.textContent='Tap again to delete permanently';return}
-  const U=ACC.u;delete U[ACC.me];ACC.u=U;try{localStorage.removeItem(SK)}catch(e){}ACC.me=null;authUI('up')}};
+ const need=()=>{if(!navigator.onLine){toast('You need internet for this');return true}};
+ $('pPic').onchange=e=>{if(!need())photo(e.target.files[0])};
+ if($('pRm'))$('pRm').onclick=async()=>{if(need())return;try{await api(prq(),{m:'PATCH',b:{avatar_url:null}});prof.avatar_url=null;LS.s('obg_prof',prof);paintMe();render('profile')}catch(x){toast(x.message)}};
+ $('pSave').onclick=async()=>{if(need())return;const E=$('pErr'),un=$('pU').value.trim().toLowerCase(),n=$('pN').value.trim();
+  if(!n)return E.textContent='Name can’t be empty';if(!/^[a-z0-9_.]{3,20}$/.test(un))return E.textContent='Username: 3–20 letters, numbers, _ or .';
+  const b={full_name:n,username:un,university:$('pUni').value.trim(),batch:$('pB').value.trim(),bio:$('pBio').value.trim()};
+  try{if(un!==u.username&&!await api('/rest/v1/rpc/username_available',{m:'POST',b:{u:un}}))throw new Error('Username already taken');
+   await api(prq(),{m:'PATCH',b});prof=Object.assign(prof||{},b);LS.s('obg_prof',prof);paintMe();toast('Profile saved');render('profile')}catch(x){E.textContent=x.message}};
+ $('pPw').onclick=async()=>{if(need())return;const E=$('pwErr'),nw=$('pNw').value;if(nw.length<6)return E.textContent='At least 6 characters';
+  try{await api('/auth/v1/token?grant_type=password',{m:'POST',b:{email:sess.email,password:$('pO').value}},false)}catch(x){return E.textContent='Current password is wrong'}
+  try{await api('/auth/v1/user',{m:'PUT',b:{password:nw}});$('pO').value=$('pNw').value='';E.textContent='';toast('Password updated')}catch(x){E.textContent=x.message}};
+ $('pOut').onclick=async()=>{await push();try{await api('/auth/v1/logout',{m:'POST'})}catch(e){}setSess(null);prof=null;LS.s('obg_prof',null);paintMe();authUI('in')};
+ const del=$('pDel');del.onclick=async()=>{if(need())return;if(!del.dataset.sure){del.dataset.sure=1;del.textContent='Tap again to delete permanently';return}
+  try{await api('/rest/v1/rpc/delete_me',{m:'POST',b:{}});try{localStorage.removeItem(SK)}catch(e){}setSess(null);prof=null;LS.s('obg_prof',null);paintMe();authUI('up');toast('Account deleted')}catch(x){toast(x.message)}}};
 $('me').onclick=()=>{if(!cur||cur[0]!=='profile')go('profile')};
 theme();paintMe();
-if(ACC.me&&meU())enter(ACC.me);else{ACC.me=null;tab('home');authUI('in')}
+(async()=>{const hp=new URLSearchParams(location.hash.slice(1));
+ if(hp.get('error_description')){history.replaceState(null,'',HERE);toast(hp.get('error_description'))}
+ if(hp.get('access_token')){history.replaceState(null,'',HERE);setSess({access_token:hp.get('access_token'),refresh_token:hp.get('refresh_token'),expires_in:hp.get('expires_in')});
+  try{const u=await api('/auth/v1/user');sess.uid=u.id;sess.email=u.email;LS.s('obg_sess2',sess)}catch(e){setSess(null)}
+  if(sess&&hp.get('type')==='recovery'){tab('home');return authUI('reset')}}
+ if(sess||LS.g('obg_guest'))enter();else{tab('home');authUI('in')}})();
 
 /* opening animation: closes on tap or after 6 seconds */
 (()=>{const sp=$('sp');if(!sp)return;let gone=false;const out=()=>{if(gone)return;gone=true;SND.move();sp.classList.add('out');setTimeout(()=>sp.remove(),800)};sp.onclick=out;setTimeout(out,6200)})();
