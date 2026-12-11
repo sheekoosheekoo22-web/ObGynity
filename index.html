@@ -679,136 +679,6 @@ function qSource(q){return BY[q.lec]?`<button class="btn" style="margin-top:8px"
 function qWhy(q){const w=q.w||[];return `${esc(q.e)}${w.some(Boolean)?`<ul class="ww">${q.o.map((o,j)=>j===q.a||!w[j]?'':`<li><b>${L(j)}. ${esc(o)}</b> — ${esc(w[j])}</li>`).join('')}</ul>`:''}`}
 const qTags=q=>`<span class="tag ${q.type==='case'?'case':''}">${q.type==='case'?'Clinical scenario':'SBA'}</span>${q.d?`<span class="tag">${q.d[0].toUpperCase()+q.d.slice(1)}</span>`:''}`;
 
-/* ---------- reading files ---------- */
-const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',JSZIP='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
-function loadLib(src,glob){return window[glob]?Promise.resolve(window[glob]):new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=()=>ok(window[glob]);s.onerror=()=>no(new Error('Could not load the file reader. Check the internet connection.'));document.head.appendChild(s)})}
-const unx=s=>s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\d+);/g,(_,n)=>String.fromCharCode(+n)).replace(/&amp;/g,'&');
-/* text of an Office XML part: one line per paragraph */
-const xmlText=(xml,p,t)=>xml.split(`</${p}>`).map(s=>[...s.matchAll(new RegExp(`<${t}(?:\\s[^>]*)?>([^<]*)</${t}>`,'g'))].map(x=>x[1]).join('')).map(s=>unx(s).trim()).filter(Boolean).join('\n');
-const thin=t=>(t||'').replace(/\s/g,'').length<60;
-const b64=buf=>{let s='';const b=new Uint8Array(buf);for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode.apply(null,b.subarray(i,i+32768));return btoa(s)};
-/* shrink any picture to a JPEG Claude accepts */
-function toJpeg(blob,max=1400){return new Promise(ok=>{const u=URL.createObjectURL(blob),im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
- const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.72).split(',')[1])};im.onerror=()=>{URL.revokeObjectURL(u);ok(null)};im.src=u})}
-
-async function readPDF(file,say){const lib=await loadLib(PDFJS,'pdfjsLib');lib.GlobalWorkerOptions.workerSrc=PDFJS.replace('pdf.min.js','pdf.worker.min.js');
- const doc=await lib.getDocument({data:await file.arrayBuffer()}).promise,out=[];
- for(let n=1;n<=doc.numPages;n++){say(`Reading page ${n} of ${doc.numPages}…`);const pg=await doc.getPage(n),tc=await pg.getTextContent();
-  let t='';for(const it of tc.items)t+=it.str+(it.hasEOL?'\n':' ');t=t.replace(/[ \t]+/g,' ').replace(/\n\s*\n+/g,'\n').trim();
-  const u={ref:'Page '+n,text:t};
-  if(thin(t)){const v1=pg.getViewport({scale:1}),v=pg.getViewport({scale:Math.min(2,1400/v1.width)}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;
-   const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:g,viewport:v}).promise;u.img=c.toDataURL('image/jpeg',.72).split(',')[1]}
-  out.push(u)}return out}
-
-async function readPPTX(file,say){const Z=await loadLib(JSZIP,'JSZip'),z=await Z.loadAsync(await file.arrayBuffer());
- const rels=async p=>{const f=z.file(p.replace(/([^/]+)$/,'_rels/$1.rels'));if(!f)return{};const x=await f.async('string'),o={};for(const m of x.matchAll(/<Relationship\b[^>]*>/g)){const id=/Id="([^"]+)"/.exec(m[0]),tg=/Target="([^"]+)"/.exec(m[0]);if(id&&tg)o[id[1]]=tg[1]}return o};
- const abs=(base,t)=>{if(t.startsWith('/'))return t.slice(1);const p=base.split('/');p.pop();for(const s of t.split('/')){if(s==='..')p.pop();else if(s!=='.')p.push(s)}return p.join('/')};
- let order=[];try{const pres=await z.file('ppt/presentation.xml').async('string'),r=await rels('ppt/presentation.xml');
-  order=[...pres.matchAll(/<p:sldId\b[^>]*r:id="([^"]+)"/g)].map(m=>r[m[1]]&&abs('ppt/presentation.xml',r[m[1]])).filter(p=>p&&z.file(p))}catch(e){}
- if(!order.length)order=Object.keys(z.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>a.match(/(\d+)\.xml/)[1]-b.match(/(\d+)\.xml/)[1]);
- const out=[];
- for(let i=0;i<order.length;i++){say(`Reading slide ${i+1} of ${order.length}…`);const p=order[i],x=await z.file(p).async('string'),r=await rels(p);
-  let t=xmlText(x,'a:p','a:t');
-  const nt=Object.values(r).find(v=>/notesSlide/.test(v));
-  if(nt){const f=z.file(abs(p,nt));if(f){const n=xmlText(await f.async('string'),'a:p','a:t').split('\n').filter(l=>!/^\d+$/.test(l)).join('\n');if(n.trim())t+=(t?'\n':'')+'Speaker notes: '+n}}
-  const u={ref:'Slide '+(i+1),text:t};
-  if(thin(t)){const pics=[...x.matchAll(/r:embed="([^"]+)"/g)].map(m=>r[m[1]]&&abs(p,r[m[1]])).filter(q=>q&&/\.(jpe?g|png|gif|bmp|webp)$/i.test(q)&&z.file(q));
-   if(pics.length){let best=null,sz=0;for(const q of pics){const b=await z.file(q).async('blob');if(b.size>sz){sz=b.size;best=b}}if(sz>15000)u.img=await toJpeg(best)}}
-  out.push(u)}return out}
-
-async function readDOCX(file){const Z=await loadLib(JSZIP,'JSZip'),z=await Z.loadAsync(await file.arrayBuffer()),f=z.file('word/document.xml');if(!f)throw new Error('This Word file looks damaged');
- const x=(await f.async('string')).replace(/<w:tab\/>/g,'<w:t> </w:t>').replace(/<w:br\/>/g,'</w:p>');return splitText(xmlText(x,'w:p','w:t'))}
-
-/* Old binary Office files (.ppt and .doc, Office 97–2003): best-effort text recovery */
-function readPPT(buf){const b=new Uint8Array(buf),dv=new DataView(buf),out=[];let slide=0,cur=null;const td=new TextDecoder('utf-16le'),tl=new TextDecoder('windows-1252');
- for(let i=0;i+8<b.length;i++){const typ=dv.getUint16(i+2,true);
-  if(typ===0x03F3&&dv.getUint32(i+4,true)===20&&(b[i]&15)===0){slide++;cur={ref:'Slide '+slide,text:''};out.push(cur);i+=27;continue}
-  if(typ!==0x0FA0&&typ!==0x0FA8)continue;const len=dv.getUint32(i+4,true);if((b[i]&15)!==0||!len||len>20000||i+8+len>b.length)continue;
-  const s=(typ===0x0FA0?td:tl).decode(b.subarray(i+8,i+8+len)).replace(/\r|\v/g,'\n').trim();
-  if(!s||/[\u0000-\u0008\u000E-\u001F]/.test(s)||/^Click to (add|edit)/i.test(s)||/^\*$/.test(s))continue;
-  if(!cur){cur={ref:'Slide 1',text:''};out.push(cur)}cur.text+=(cur.text?'\n':'')+s;i+=7+len}
- return out.filter(u=>u.text.trim())}
-function readDOC(buf){const b=new Uint8Array(buf),seen=new Set(),lines=[];
- const keep=s=>{s=s.replace(/\s+/g,' ').trim();const w=s.split(' ').length;if(s.length<25||w<4||seen.has(s)||/Times New Roman|Calibri|Arial|Normal\.dot|Microsoft|Default Paragraph|Table Grid|HYPERLINK|PAGEREF|TOC \\/.test(s))return;seen.add(s);lines.push(s)};
- let run='';for(let i=0;i+1<b.length;i+=2){const c=b[i]|b[i+1]<<8;if((c>=32&&c<0x2100&&c!==0x7F)||c===13||c===9){run+=c===13?'\n':String.fromCharCode(c)}else{run.split('\n').forEach(keep);run=''}}run.split('\n').forEach(keep);
- if(lines.join('').length<400){run='';for(let i=0;i<b.length;i++){const c=b[i];if((c>=32&&c<127)||c===13||c===9||c>=160)run+=c===13?'\n':String.fromCharCode(c);else{run.split('\n').forEach(keep);run=''}}run.split('\n').forEach(keep)}
- return splitText(lines.join('\n'))}
-
-function splitText(t,size=1500){const out=[];let buf='';for(const l of t.split('\n')){if(buf.length+l.length>size&&buf){out.push(buf);buf=''}buf+=(buf?'\n':'')+l}if(buf)out.push(buf);
- return out.map((x,i)=>({ref:`Part ${i+1}: ${x.split('\n')[0].slice(0,60)}`,text:x}))}
-
-async function readFile(file,say){const n=file.name.toLowerCase(),ext=n.split('.').pop();
- if(ext==='pdf')return readPDF(file,say);
- if(ext==='pptx'||ext==='ppsx')return readPPTX(file,say);
- if(ext==='docx')return readDOCX(file);
- if(ext==='ppt'||ext==='pps')return readPPT(await file.arrayBuffer());
- if(ext==='doc')return readDOC(await file.arrayBuffer());
- if(['txt','md','csv'].includes(ext))return splitText(await file.text());
- if(/^(jpe?g|png|webp|gif|bmp|heic)$/.test(ext)||file.type.startsWith('image/')){const d=await toJpeg(file);if(!d)throw new Error(file.name+': this picture format cannot be opened here, use JPG or PNG');return[{ref:file.name,text:'',img:d}]}
- throw new Error(file.name+': unsupported file type')}
-async function readFiles(files,say){let all=[];for(const f of files){const u=await readFile(f,t=>say(files.length>1?f.name+': '+t:t));
- all=all.concat(files.length>1?u.map(x=>({...x,ref:(f.name.replace(/\.[^.]+$/,''))+' · '+x.ref})):u)}return all}
-function bookUnits(di){const u=[];ALL.filter(a=>a.di===di).forEach(a=>a.s.forEach(([h,l])=>splitText(l.join('\n'),4000).forEach(x=>u.push({ref:`${a.t} › ${h}`,text:x.text,lec:a.id}))));return u}
-
-/* batches of about 4500 characters or 4 pictures */
-function chunkUnits(units,max=4500){const C=[];let c=null;
- const flush=()=>{if(c&&(c.body.trim()||c.images.length)){c.ref=c.first===c.last?c.first:`${c.first} – ${c.last}`;C.push(c)}c=null};
- for(const u of units){const t=(u.text||'').trim();if(!t&&!u.img)continue;
-  if(c&&(c.body.length+t.length>max||(u.img&&c.images.length>=4)||u.lec!==c.lec))flush();
-  if(!c)c={body:'',images:[],first:u.ref,last:u.ref,lec:u.lec};
-  c.last=u.ref;if(t)c.body+=`\n\n[${u.ref}]\n${t}`;if(u.img)c.images.push({ref:u.ref,data:u.img})}
- flush();return C.map(({first,last,...x})=>({...x,body:x.body.trim()}))}
-
-/* ---------- Claude ---------- */
-const CK=()=>LS.g('obg_ck')||'',CM=()=>LS.g('obg_cm')||'claude-sonnet-5-5';
-const QTOOL={name:'save_questions',description:'Save the testable points found in the excerpt and the questions written from them.',input_schema:{type:'object',properties:{
- points:{type:'array',items:{type:'object',properties:{id:{type:'string'},text:{type:'string'}},required:['id','text']}},
- questions:{type:'array',items:{type:'object',properties:{type:{type:'string',enum:['sba','case']},difficulty:{type:'string',enum:['easy','medium','hard']},topic:{type:'string'},
-  stem:{type:'string'},options:{type:'array',items:{type:'string'}},answer:{type:'integer',description:'0-based index of the correct option'},
-  explanation:{type:'string'},why_wrong:{type:'array',items:{type:'string'}},ref:{type:'string'},points:{type:'array',items:{type:'string'}}},
-  required:['type','difficulty','topic','stem','options','answer','explanation','why_wrong','ref','points']}}},required:['points','questions']}};
-const QSYS=`You write examination questions for ObGynity, an obstetrics and gynaecology question bank for undergraduate medical students.
-
-Work only from the source excerpt in the message. Every fact in a question, its options and its explanation must be stated in, or follow directly from, the excerpt. Never add guideline facts, doses, numbers or recommendations that the excerpt does not contain. If the excerpt is thin, write fewer questions; never invent material. Pages sent as pictures are part of the excerpt.
-
-Step 1, points: list every testable point in the excerpt, including small but examinable details (doses, timings, cut-off values, criteria, classifications, causes, risk factors, clinical features, investigations, management steps, complications, contraindications). One point per item, with a short id (p1, p2 ...).
-
-Step 2, questions: write as many good, different questions as the points support, so that every point is tested by at least one question. An important point may get two questions from different angles (for example a recall question and a clinical scenario), but never two questions that test the same fact in the same way.
-
-Question types:
-- "sba": single best answer with a short, direct stem.
-- "case": a clinical scenario, a realistic patient vignette (age, parity, gestation, presentation, relevant findings) followed by a question on diagnosis, investigation, management or complications. Use only findings consistent with the excerpt.
-Aim for roughly half of each type where the content allows; definitions and classifications suit "sba".
-
-Difficulty: mix "easy" (direct recall), "medium" (application, or choosing between close options) and "hard" (multi-step reasoning, subtle distinctions, exact numbers).
-
-Rules for every question:
-- Exactly 5 options, all plausible, of the same kind and similar length; exactly one is clearly best according to the excerpt.
-- No "all of the above", "none of the above" or combined options such as "A and B".
-- Avoid negative stems; if the excerpt is a list of exceptions and you must use one, write NOT in capitals.
-- Do not give the answer away through wording in the stem.
-- Spell out every abbreviation in full the first time it appears in a question, its options or its explanation, for example "postpartum haemorrhage (PPH)".
-- British English, clear medical language suitable for medical students.
-- "explanation": why the correct answer is right, based on what the excerpt says.
-- "why_wrong": one entry per option in the same order; an empty string for the correct option; for each other option, briefly why it is wrong or less appropriate, based on the excerpt.
-- "ref": where the fact is in the source, using the marker in square brackets in the excerpt (for example "Page 12" or "Slide 4").
-- "topic": the single best match from the topic list.
-- "points": the ids of the points the question tests.
-Do not repeat any question listed under "Already in the bank".
-
-Return everything by calling save_questions.`;
-const wait=ms=>new Promise(r=>setTimeout(r,ms));
-async function claude(content){
- for(let n=0;;n++){let r;
-  try{r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'x-api-key':CK(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true','content-type':'application/json'},
-   body:JSON.stringify({model:CM(),max_tokens:32000,system:QSYS,tools:[QTOOL],tool_choice:{type:'tool',name:'save_questions'},messages:[{role:'user',content}]})})}
-  catch(e){if(n<3){genMsg('Connection lost, retrying…');await wait(5e3*(n+1));continue}throw new Error('No connection to Claude')}
-  const j=await r.json().catch(()=>null);
-  if(r.ok){const b=(j.content||[]).find(x=>x.type==='tool_use');return{data:b&&b.input||{},cut:j.stop_reason==='max_tokens'}}
-  const msg=j&&j.error&&j.error.message||'Claude error '+r.status;
-  if([408,429,500,502,503,504,529].includes(r.status)&&n<5){genMsg(`Claude is busy (${r.status}), waiting…`);await wait(15e3*(n+1));continue}
-  const e=new Error(r.status===401?'The Claude API key is not valid':msg);e.fatal=[401,403,404].includes(r.status)||/credit|billing|model/i.test(msg);throw e}}
-
 /* ---------- checks: validation, duplicates ---------- */
 const toks=s=>new Set(words(s));
 const simJ=(a,b)=>{let n=0;for(const x of a)if(b.has(x))n++;return n/((a.size+b.size-n)||1)};
@@ -831,70 +701,6 @@ function cleanQs(list,ch,src,K){const out=[],names=TP.map(t=>t.name);
    stem:String(q.stem).trim(),options:o,answer:a,explanation:String(q.explanation||'').trim(),why_wrong:w,ref:String(q.ref||'').trim()||ch.ref,point:(q.points||[]).join(','),flags:f,status:'draft',_p:q.points||[]})}
  return out}
 
-function userText(src,ch,K,extra){const have=K.filter(k=>k.sid===src.id).slice(-150).map(k=>'- '+k.stem.replace(/\s+/g,' ').slice(0,120)).join('\n');
- return `Source: ${src.title} (${KINDS[src.kind]||src.kind})
-Part: ${ch.ref}
-${src.topic?`Topic: ${src.topic} (use it for every question)`:`Topic list: ${TP.map(t=>t.name).join('; ')}`}
-
-Already in the bank:
-${have||'(none yet)'}
-${extra||''}
----- EXCERPT START ----
-${ch.body||'(this part is only in the pictures above)'}
----- EXCERPT END ----`}
-
-async function genChunk(src,ch,K){
- const imgs=(ch.images||[]).flatMap(x=>[{type:'text',text:`[${x.ref}] page picture:`},{type:'image',source:{type:'base64',media_type:'image/jpeg',data:x.data}}]);
- let {data,cut}=await claude([...imgs,{type:'text',text:userText(src,ch,K)}]);
- if(cut&&((ch.body||'').length>1500||(ch.images||[]).length>1))return{split:true};
- const pts=data.points||[];let rows=cleanQs(data.questions,ch,src,K);
- const cov=()=>new Set(rows.flatMap(r=>r._p));
- let miss=pts.filter(p=>!cov().has(p.id));
- if(miss.length&&pts.length){genMsg(`${ch.ref}: covering ${miss.length} missed point${miss.length>1?'s':''}…`);
-  const r2=await claude([...imgs,{type:'text',text:userText(src,ch,K,`\nA first pass on this excerpt already wrote the questions above. These points are still untested; write questions only for them, and reuse their ids in "points":\n${miss.map(p=>`- ${p.id}: ${p.text}`).join('\n')}\n`)}]);
-  rows=rows.concat(cleanQs(r2.data.questions,ch,src,K));miss=pts.filter(p=>!cov().has(p.id))}
- const ins=rows.map(({_p,...r})=>r);
- for(let i=0;i<ins.length;i+=100)await api('/rest/v1/questions',{m:'POST',b:ins.slice(i,i+100)});
- await api(`/rest/v1/qb_chunks?id=eq.${ch.id}`,{m:'PATCH',b:{status:'done',made:ins.length,points:pts.length,covered:pts.length-miss.length,error:null,images:null}});
- return{made:ins.length,miss:miss.length}}
-
-function halves(ch){const im=ch.images||[],b=ch.body||'';let cut=b.lastIndexOf('\n\n[',b.length/2+400);if(cut<200)cut=b.lastIndexOf('\n',b.length/2);if(cut<1)cut=Math.floor(b.length/2);
- const h=Math.ceil(im.length/2);return[{body:b.slice(0,cut).trim(),images:im.slice(0,h)},{body:b.slice(cut).trim(),images:im.slice(h)}]}
-
-const GEN={on:false,sid:null,stop:false,msg:''};
-function genMsg(t){GEN.msg=t;const e=$('genSt');if(e)e.textContent=t}
-addEventListener('beforeunload',e=>{if(GEN.on){e.preventDefault();e.returnValue=''}});
-async function genRun(sid){if(GEN.on)return toast('Generation is already running');if(!CK())return toast('Add the Claude API key first');if(!navigator.onLine)return toast('No internet connection');
- GEN.on=true;GEN.sid=sid;GEN.stop=false;let lock=null,made=0,done=0;try{lock=await navigator.wakeLock?.request('screen')}catch(e){}
- const refresh=()=>{if(cur&&cur[0]==='qadmin')render('qadmin')};refresh();
- try{const [src]=await api(`/rest/v1/qb_sources?id=eq.${sid}&select=*`);
-  genMsg('Checking the bank for duplicates…');
-  const K=(await getAll('/rest/v1/questions?select=id,source_id,stem,options,answer&status=neq.rejected&order=id')).map(known);
-  await api(`/rest/v1/qb_sources?id=eq.${sid}`,{m:'PATCH',b:{status:'generating'}});
-  while(!GEN.stop){
-   const left=await api(`/rest/v1/qb_chunks?source_id=eq.${sid}&status=in.(pending,error)&select=id&limit=1000`);
-   const [ch]=await api(`/rest/v1/qb_chunks?source_id=eq.${sid}&status=in.(pending,error)&select=*&order=idx,id&limit=1`);if(!ch)break;
-   genMsg(`${src.title}: batch ${ch.ref} · ${left.length} batch${left.length>1?'es':''} left · ${made} questions so far`);
-   try{const r=await genChunk(src,ch,K);
-    if(r.split){const [a,b]=halves(ch);await api(`/rest/v1/qb_chunks?id=eq.${ch.id}`,{m:'PATCH',b:{body:a.body,images:a.images.length?a.images:null}});
-     await api('/rest/v1/qb_chunks',{m:'POST',b:{source_id:sid,idx:ch.idx,ref:ch.ref+' (b)',lec:ch.lec,body:b.body,images:b.images.length?b.images:null}});continue}
-    made+=r.made;done++}
-   catch(e){if(e.fatal)throw e;await api(`/rest/v1/qb_chunks?id=eq.${ch.id}`,{m:'PATCH',b:{status:ch.tries>=2?'failed':'error',tries:ch.tries+1,error:e.message.slice(0,300)}})}}
-  await api(`/rest/v1/qb_sources?id=eq.${sid}`,{m:'PATCH',b:{status:GEN.stop?'paused':'done'}});
-  genMsg(GEN.stop?`Paused after ${made} new questions.`:`Finished: ${made} new draft questions from ${done} batches. Review them before students see them.`)}
- catch(e){genMsg('Stopped: '+e.message);try{await api(`/rest/v1/qb_sources?id=eq.${sid}`,{m:'PATCH',b:{status:'paused'}})}catch(x){}}
- finally{GEN.on=false;try{lock&&lock.release()}catch(e){}refresh()}}
-
-async function qbCreate(o,say){
- const units=o.di!=null?bookUnits(o.di):await readFiles(o.files,say);
- const chunks=chunkUnits(units);if(!chunks.length)throw new Error('No readable text or pages were found in this file');
- const chars=chunks.reduce((n,c)=>n+c.body.length,0),pics=chunks.reduce((n,c)=>n+c.images.length,0);
- say(`Read ${units.length} pages/slides/sections · ${Math.round(chars/1000)}k characters${pics?` · ${pics} page pictures`:''}. Saving ${chunks.length} batches…`);
- const [s]=await api('/rest/v1/qb_sources',{m:'POST',h:{Prefer:'return=representation'},b:{title:o.title,kind:o.kind,topic:o.topic||null,file_name:o.di!=null?'library:'+o.di:o.files.map(f=>f.name).join(', ').slice(0,300),units:units.length,status:'ready'}});
- let batch=[],size=0;const send=async()=>{if(batch.length)await api('/rest/v1/qb_chunks',{m:'POST',b:batch});batch=[];size=0};
- for(const [i,c] of chunks.entries()){const r={source_id:s.id,idx:i,ref:c.ref,lec:c.lec||null,body:c.body,images:c.images.length?c.images:null},n=JSON.stringify(r).length;
-  if(size+n>1.5e6)await send();batch.push(r);size+=n}await send();return s}
-
 /* ---------- admin: question bank ---------- */
 V.qadmin=async()=>{title('Question bank');if(!isAdm())return tab('home');const me=cur;m.innerHTML='<p class="mut">Loading…</p>';
  let S=[],C=[],Q=[];try{[S,C,Q]=await Promise.all([api('/rest/v1/qb_sources?select=*&order=id.desc'),getAll('/rest/v1/qb_chunks?select=source_id,status,made,points,covered&order=id'),getAll('/rest/v1/questions?select=source_id,status,flags&order=id')])}
@@ -902,32 +708,27 @@ V.qadmin=async()=>{title('Question bank');if(!isAdm())return tab('home');const m
  if(cur!==me)return;
  const cnt=(sid,f)=>Q.filter(q=>q.source_id===sid&&f(q)).length;
  const srcCard=s=>{const c=C.filter(x=>x.source_id===s.id),d=c.filter(x=>x.status==='done').length,fl=c.filter(x=>x.status==='failed').length,pend=c.length-d-fl,pts=c.reduce((n,x)=>n+(x.points||0),0),cov=c.reduce((n,x)=>n+(x.covered||0),0);
-  const dr=cnt(s.id,q=>q.status==='draft'),fg=cnt(s.id,q=>q.status==='draft'&&q.flags&&q.flags.length),ap=cnt(s.id,q=>q.status==='approved'),rj=cnt(s.id,q=>q.status==='rejected'),run=GEN.on&&GEN.sid===s.id;
+  const dr=cnt(s.id,q=>q.status==='draft'),fg=cnt(s.id,q=>q.status==='draft'&&q.flags&&q.flags.length),ap=cnt(s.id,q=>q.status==='approved'),rj=cnt(s.id,q=>q.status==='rejected');
   return `<div class="card"><b>${esc(s.title)}</b><div class="mut">${esc(KINDS[s.kind]||s.kind)}${s.topic?' · '+esc(s.topic):''} · ${esc(s.file_name||'')}</div>
-  <div class="prog"><i style="width:${c.length?d/c.length*100:0}%"></i></div>
-  <div class="mut">Batches ${d}/${c.length}${fl?` · <span class="red">${fl} failed</span>`:''} · points covered ${cov}/${pts}<br>Drafts ${dr}${fg?` (<span class="red">${fg} flagged</span>)`:''} · Approved ${ap} · Rejected ${rj}</div>
+    <div class="mut">Drafts ${dr}${fg?` (<span class="red">${fg} flagged</span>)`:''} · Approved ${ap} · Rejected ${rj}</div>
   <div class="acts">${dr+ap+rj?`<button class="btn p" ${on(()=>go('qreview',{sid:s.id,f:'draft'}))}>Review</button>`:''}
-  ${run?`<button class="btn" ${on(()=>{GEN.stop=true;genMsg('Stopping after this batch…')})}>Pause</button>`:pend||fl?`<button class="btn" ${on(async()=>{if(fl)await api(`/rest/v1/qb_chunks?source_id=eq.${s.id}&status=eq.failed`,{m:'PATCH',b:{status:'pending',tries:0}});genRun(s.id)})}>${d?'Continue':'Generate'} (${pend+fl} left)</button>`:''}
-  ${run?'':`<button class="btn" style="color:var(--red)" ${on(async el=>{if(!el.dataset.s){el.dataset.s=1;el.textContent='Tap again: deletes the source and all its questions';return}try{await api('/rest/v1/qb_sources?id=eq.'+s.id,{m:'DELETE'});toast('Deleted');syncQB();render('qadmin')}catch(x){toast(x.message)}})}>Delete</button>`}</div></div>`};
- paint(`${GEN.on?`<div class="note"><b>Generating…</b> keep this page open.<br><span id="genSt">${esc(GEN.msg)}</span></div>`:GEN.msg?`<div class="note" id="genSt">${esc(GEN.msg)}</div>`:''}
- <h2>Claude connection</h2><div class="card">
-  <label class="fld"><span>Claude API key ${CK()?'(saved ✓)':''}</span><input id="qbK" type="password" autocomplete="off" placeholder="${CK()?'•••••••• '+CK().slice(-4):'sk-ant-…'}"></label>
-  <label class="fld"><span>Model</span><select id="qbM">${[['claude-sonnet-5-5','Claude Sonnet 5.5 (recommended)'],['claude-opus-5-5','Claude Opus 5.5 (higher quality, costs more)']].map(([v,n])=>`<option value="${v}" ${CM()===v?'selected':''}>${n}</option>`).join('')}</select></label>
-  <button class="btn" ${on(()=>{const k=$('qbK').value.trim();if(k)LS.s('obg_ck',k);LS.s('obg_cm',$('qbM').value);toast('Saved on this device');render('qadmin')})}>Save</button>
-  <p class="mut">Kept only on this device; students never receive it. Get a key at console.anthropic.com.</p></div>
- <h2>Add a source</h2><div class="card">
-  <label class="fld"><span>Title</span><input id="qbT" placeholder="e.g. Pre-eclampsia lecture, Dr …"></label>
-  <label class="fld"><span>Category</span><select id="qbC">${Object.entries(KINDS).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label>
-  <label class="fld"><span>Topic</span><select id="qbP"><option value="">Automatic: Claude picks the topic of each question</option>${TP.map(t=>`<option>${esc(t.name)}</option>`).join('')}</select></label>
-  <label class="fld"><span>Files: PDF, PowerPoint (.pptx, .ppt), Word (.docx, .doc), pictures (JPG, PNG) or text</span><input id="qbF" type="file" multiple accept=".pdf,.pptx,.ppsx,.ppt,.pps,.docx,.doc,.txt,.md,.csv,image/*"></label>
-  <label class="fld"><span>…or a book already in the library</span><select id="qbB"><option value="">None</option>${DOCS.map((d,i)=>`<option value="${i}">${esc(d.n)}</option>`).join('')}</select></label>
-  <div class="err" id="qbE"></div>
-  <button class="btn pr" ${on(async el=>{const E=$('qbE'),say=t=>{E.style.color='var(--mut)';E.textContent=t},files=[...$('qbF').files],di=$('qbB').value;
-   if(!files.length&&di==='')return E.textContent='Choose a file or a library book';if(GEN.on)return E.textContent='Wait for the current generation to finish or pause it';
-   const title=$('qbT').value.trim()||(di!==''?DOCS[+di].n:files[0].name.replace(/\.[^.]+$/,''));el.disabled=true;
-   try{const s=await qbCreate({title,kind:$('qbC').value,topic:$('qbP').value,files,di:di===''?null:+di},say);if(CK())genRun(s.id);else{toast('Saved. Add the API key, then tap Generate');render('qadmin')}}
-   catch(x){E.style.color='';E.textContent=x.message;el.disabled=false}})}>Read file & generate questions</button>
-  <p class="mut">Old .ppt and .doc files are read on a best-effort basis; if questions look thin, save the file as .pptx, .docx or PDF and upload again.</p></div>
+  ${`<button class="btn" style="color:var(--red)" ${on(async el=>{if(!el.dataset.s){el.dataset.s=1;el.textContent='Tap again: deletes the source and all its questions';return}try{await api('/rest/v1/qb_sources?id=eq.'+s.id,{m:'DELETE'});toast('Deleted');syncQB();render('qadmin')}catch(x){toast(x.message)}})}>Delete</button>`}</div></div>`};
+ paint(` <h2>Import questions (free, no API key)</h2><div class="card">
+  <label class="fld"><span>Title of the source</span><input id="qjT" placeholder="e.g. Pre-eclampsia lecture"></label>
+  <label class="fld"><span>Category</span><select id="qjC">${Object.entries(KINDS).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label>
+  <label class="fld"><span>Questions file (.json) written by Claude in the chat</span><input id="qjF" type="file" accept=".json,application/json,.txt"></label>
+  <div class="err" id="qjE"></div>
+  <button class="btn pr" ${on(async el=>{const E=$('qjE'),f=$('qjF').files[0];E.style.color='';if(!f)return E.textContent='Choose the questions file';el.disabled=true;
+   try{let j=JSON.parse((await f.text()).replace(/^﻿/,''));if(!Array.isArray(j))j=j.questions;if(!Array.isArray(j)||!j.length)throw new Error('The file has no questions');
+    const title=$('qjT').value.trim()||f.name.replace(/\.[^.]+$/,'');E.style.color='var(--mut)';E.textContent='Checking duplicates…';
+    const K=(await getAll('/rest/v1/questions?select=id,source_id,stem,options,answer&status=neq.rejected&order=id')).map(known);
+    const [src]=await api('/rest/v1/qb_sources',{m:'POST',h:{Prefer:'return=representation'},b:{title,kind:$('qjC').value,file_name:'import: '+f.name,units:0,status:'done'}});
+    const rows=cleanQs(j,{id:null,ref:''},{id:src.id,topic:null},K).map(({_p,...r})=>r);
+    if(!rows.length){await api('/rest/v1/qb_sources?id=eq.'+src.id,{m:'DELETE'});throw new Error('No valid questions found: each needs a stem, 4 to 6 different options and a valid answer number')}
+    for(let i=0;i<rows.length;i+=100)await api('/rest/v1/questions',{m:'POST',b:rows.slice(i,i+100)});
+    toast(`${rows.length} of ${j.length} questions imported as drafts`);render('qadmin')}
+   catch(x){E.style.color='';E.textContent=x.message;el.disabled=false}})}>Import as drafts</button>
+  <p class="mut">They are saved as drafts. Open Review below to approve them for students.</p></div>
  <h2>Sources</h2>${S.map(srcCard).join('')||'<p class="mut">No sources yet.</p>'}`)};
 
 V.qreview=async p=>{const me=cur;title('Review questions');if(!isAdm())return tab('home');m.innerHTML='<p class="mut">Loading…</p>';
