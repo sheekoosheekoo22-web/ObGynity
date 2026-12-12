@@ -31,6 +31,8 @@ h2{font-size:19px;color:var(--head);margin:26px 0 10px}h2:first-child{margin-top
 .card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin:10px 0}
 button.card,button.row{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer}
 .hero{text-align:center;padding:6px 0 14px}.hero img{width:150px;max-width:60%;height:auto;border-radius:0}.hero img.hl{width:200px;max-width:70%}.hero b{display:block;font-size:30px;color:var(--head);margin-top:8px;line-height:1.2}.hero span{color:var(--mut)}
+.hero .tg{font-size:15px;font-weight:600;color:#0a64d2;margin-top:4px;letter-spacing:.3px}
+[data-theme=dark] .hero .tg{color:var(--head)}
 .cont{background:var(--navy)!important;color:#fff!important;border:0!important}.cont small{opacity:.8;display:block}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.grid .card{margin:0}.grid .ic{margin:0 0 8px;color:var(--sky);width:30px;height:30px}.grid b{display:block;color:var(--head)}.grid small{color:var(--mut);display:block;line-height:1.4}
 .row{display:flex!important;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:13px 16px;margin:9px 0}
@@ -334,7 +336,7 @@ const isKey=x=>isAlert(x)||/\d\s?(mg|gm|g|IU|ml|mcg|microgram|units?|weeks?|%|mm
 const V={};
 V.home=()=>{title('ObGynity');const L=BY[st.last],d=doneOf(ALL),week=st.log.filter(l=>Date.now()-l.d<7*864e5),wa=week.reduce((n,l)=>n+l.n,0);
  const bms=ALL.filter(a=>st.bm[a.id]);
- paint(`<div class="hero">${LGH('ObGynity')}</div>
+ paint(`<div class="hero">${LGH('ObGynity')}<div class="tg">Learn. Practice. Excel.</div></div>
  <button class="card cont" ${on(()=>L?go('read',{id:L.id}):tab('lib'))}><small>${L?'Continue learning':'Start studying'}</small><b>${L?esc(L.t):'Open the Study Library'}</b>${L?`<small>${esc(DOCS[L.di].n)}</small>`:''}</button>
  <div class="grid">
   <button class="card" ${on(()=>tab('lib'))}>${ic('lib')}<b>Study Library</b><small>By topic or by source</small></button>

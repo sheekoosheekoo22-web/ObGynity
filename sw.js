@@ -1,6 +1,6 @@
 // ObGynity offline: network first, cached copy when offline. Also caches the Arabic fonts after the first online visit.
-const C='obgynity-v10';
-const FILES=['./','index.html','manifest.json','icon-192.png','icon-512.png','icon-maskable-512.png','apple-touch-icon.png','favicon-48.png'];
+const C='obgynity-v11';
+const FILES=['./','index.html','manifest.json','icon-192-v2.png','icon-512-v2.png','icon-maskable-512-v2.png','apple-touch-icon-v2.png','favicon-48-v2.png'];
 const FONTS=['fonts.googleapis.com','fonts.gstatic.com'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>Promise.all(FILES.map(f=>c.add(f).catch(()=>{})))))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>clients.claim())));
