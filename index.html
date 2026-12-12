@@ -327,7 +327,7 @@ V.home=()=>{title('ObGynity');const L=BY[st.last],d=doneOf(ALL),week=st.log.filt
  <button class="card cont" ${on(()=>L?go('read',{id:L.id}):tab('lib'))}><small>${L?'Continue learning':'Start studying'}</small><b>${L?esc(L.t):'Open the Study Library'}</b>${L?`<small>${esc(DOCS[L.di].n)}</small>`:''}</button>
  <div class="grid">
   <button class="card" ${on(()=>tab('lib'))}>${ic('lib')}<b>Study Library</b><small>By topic or by source</small></button>
-  <button class="card" ${on(()=>run(shuffle(QS).slice(0,5),'study','Quick practice'))}>${ic('quiz')}<b>Quick Practice</b><small>5 questions</small></button>
+  <button class="card" ${on(()=>{const q=quickSet(5);q.length?run(q,'study','Quick practice'):toast('No questions yet')})}>${ic('quiz')}<b>Quick Practice</b><small>${(n=>n?n+' to revisit + new ones':'5 smart questions')(QS.filter(q=>st.qs[q.i]&&!st.qs[q.i].last).length)}</small></button>
   <button class="card" ${on(()=>tab('ai'))}>${ic('ai')}<b>Ask</b><small>Find answers in your sources</small></button>
   <button class="card" ${on(()=>tab('prog'))}>${ic('prog')}<b>This week</b><small>${wa} question${wa===1?'':'s'} answered<br>${d} of ${ALL.length} chapters done</small></button>
  </div>
@@ -372,7 +372,7 @@ V.read=(p)=>{const a=BY[p.id],d=DOCS[a.di],key=p.tab==='key';title(a.t);st.last=
  ${key?'<div class="note">Picked automatically: warnings, doses and numbers only. This is not a reviewed summary, so read the full text for context.</div>':''}
  <div class="acts"><button class="btn" ${on(()=>openTools())}>Pens & highlight</button><button class="btn" ${on(()=>go('ai',{lec:a.id}))}>Ask</button><button class="btn" ${on(()=>qs.length?run(qs,'study',a.t):toast('No questions for this page yet'))}>Practice (${qs.length})</button><button class="btn" ${on(()=>go('cards',{ids:[a.id],label:a.t}))}>Flashcards</button></div>
  <div id="page">${secs.length?secs.map(s=>`<section class="sec" id="s${s.si}"><h3>${esc(s.h)}</h3>${s.l.map(({x,i})=>{const k=s.si+'.'+i;return`<p data-k="${k}" class="${cls(x)}${hl[k]?' hl-'+hl[k]:''}" ${on(el=>paintLine(a.id,hl,k,el))}>${txt(x)}</p>`}).join('')}</section>`).join(''):'<p class="mut">No key lines found. Open the full text.</p>'}</div>
- <div class="acts"><button class="btn p" ${on(el=>{st.done[a.id]=1;save();el.textContent='✓ Done'})}>${st.done[a.id]?'✓ Done':'Mark as done'}</button></div>
+ <div class="acts"><button class="btn p" ${on(el=>{if(st.done[a.id]){delete st.done[a.id];toast('Mark as done removed')}else{st.done[a.id]=1;toast('Marked as done')}save();el.textContent=st.done[a.id]?'✓ Done · tap to undo':'Mark as done'})}>${st.done[a.id]?'✓ Done · tap to undo':'Mark as done'}</button></div>
  <div class="acts">${near(prev)?`<button class="btn" ${on(()=>{keepPos();swap('read',{id:prev.id})})}>‹ Previous</button>`:''}${near(next)?`<button class="btn" ${on(()=>{keepPos();swap('read',{id:next.id})})}>Next ›</button>`:''}</div>`);
  inkSetup(a.id,hl);
  if(!key&&st.pos[a.id]>200){const y=st.pos[a.id];requestAnimationFrame(()=>scrollTo(0,y))}};
@@ -457,7 +457,7 @@ function inkSetup(id,hlNow){const page=$('page');if(!page)return;T.doc=id;
 
 /* ---------- flashcards ---------- */
 V.cards=({ids,label})=>{title('Flashcards');const C=[];
- ids.forEach(id=>BY[id].s.forEach(([h,l],si)=>C.push({k:id+'|'+si,top:BY[id].t,q:h==='Overview'?BY[id].t:h,back:l.slice(0,8).map(x=>`<p class="${cls(x)}">${txt(x)}</p>`).join('')+(l.length>8?'<p class="mut">…more in the reader</p>':'')})));
+ ids.forEach(id=>BY[id].s.forEach(([h,l0],si)=>{const l=l0;if(!l.length)return;C.push({k:id+'|'+si,top:BY[id].t,q:h==='Overview'?BY[id].t:h,back:l.slice(0,8).map(x=>`<p class="${cls(x)}">${txt(x)}</p>`).join('')+(l.length>8?`<div hidden>${l.slice(8).map(x=>`<p class="${cls(x)}">${txt(x)}</p>`).join('')}</div><p class="mut" style="font-weight:700;text-decoration:underline;cursor:pointer" ${on(el=>{el.previousElementSibling.hidden=false;el.remove()})}>Read more ›</p>`:'')})}));
  qFor(ids).forEach(q=>C.push({k:'q'+q.i,top:'High-yield question',q:q.q,back:`<p><b>${esc(q.o[q.a])}</b></p><p>${esc(q.e)}</p>`}));
  let D=shuffle(C.filter(c=>!st.know[c.k])),i=0;
  const draw=flip=>{if(!D.length){paint(`<div class="card"><b>All ${C.length} cards mastered</b></div><div class="acts"><button class="btn p" ${on(()=>{C.forEach(c=>delete st.know[c.k]);save();swap('cards',{ids,label})})}>Start again</button></div>`);return}
@@ -468,11 +468,13 @@ V.cards=({ids,label})=>{title('Flashcards');const C=[];
 
 /* ---------- questions ---------- */
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+/* Quick Practice: up to 2 previously missed questions, then unseen ones, then the rest */
+function quickSet(n){const miss=shuffle(QS.filter(q=>st.qs[q.i]&&!st.qs[q.i].last)),fresh=shuffle(QS.filter(q=>!st.qs[q.i])),rest=shuffle(QS.filter(q=>st.qs[q.i]&&st.qs[q.i].last)),pick=[],take=(a,k)=>{for(const q of a){if(pick.length>=k)break;if(!pick.includes(q))pick.push(q)}};take(miss,2);take(fresh,n);take(rest,n);take(miss,n);return pick.slice(0,n)}
 function run(qs,mode,label){go('run',{qs:shuffle(qs),mode,label,i:0,ans:[]})}
 function record(q,k){const ok=k===q.a,r=st.qs[q.i]||{n:0,c:0};r.n++;r.c+=ok;r.last=ok;st.qs[q.i]=r;st.a++;st.c+=ok;save()}
 function logRun(label,mode,n,c){st.log.unshift({d:Date.now(),label,mode,n,c});st.log.length=Math.min(st.log.length,50);save()}
 
-V.quiz=()=>{title('Question Bank');const f=st.qf=Object.assign({scope:'all',types:['sba','case'],n:'auto',d:'mixed'},st.qf||{});const mode=st.qmode||'study';syncQB();
+V.quiz=()=>{title('Question Bank');const f=st.qf=Object.assign({scope:'all',types:['sba','case','tf','short'],n:'auto',d:'mixed'},st.qf||{});if(!f.t2){f.types=[...new Set([...f.types,'tf','short'])];f.t2=1}const mode=st.qmode||'study';syncQB();
  const opt=(v,n)=>{const c=scopeQs(v).length;return c?`<option value="${v}" ${f.scope===v?'selected':''}>${esc(n)} (${c})</option>`:''};
  const last=BY[st.last];
  const pool=qPool(f);
@@ -481,7 +483,7 @@ V.quiz=()=>{title('Question Bank');const f=st.qf=Object.assign({scope:'all',type
  <div class="card"><label class="fld"><span>Topic or source</span><select id="qS">${opt('all','All questions')}${opt('wrong','My mistakes')}${opt('exams','Previous exams')}${last?opt('lec:'+last.id,'Current page: '+last.t):''}
   <optgroup label="By topic">${TP.map((t,k)=>opt('tp:'+k,t.name)).join('')}</optgroup>
   <optgroup label="By source">${DOCS.map((d,i)=>opt('doc:'+i,d.n)).join('')}${upSrc().map(x=>opt('src:'+x.id,x.title)).join('')}</optgroup></select></label>
-  <div class="fld"><span>Question types</span><div class="seg" style="margin:0">${[['sba','SBA'],['case','Clinical scenarios']].map(([k,n])=>`<button class="${f.types.includes(k)?'on':''}" ${on(()=>{const t=f.types.includes(k)?f.types.filter(x=>x!==k):[...f.types,k];if(!t.length)return toast('Choose at least one type');f.types=t;save();swap('quiz',{})})}>${n}</button>`).join('')}</div></div>
+  <div class="fld"><span>Question types</span><div class="seg" style="margin:0;flex-wrap:wrap">${[['sba','SBA'],['case','Scenarios'],['tf','True / False'],['short','Short answer']].map(([k,n])=>`<button class="${f.types.includes(k)?'on':''}" ${on(()=>{const t=f.types.includes(k)?f.types.filter(x=>x!==k):[...f.types,k];if(!t.length)return toast('Choose at least one type');f.types=t;save();swap('quiz',{})})}>${n}</button>`).join('')}</div></div>
   <label class="fld"><span>Number of questions</span><select id="qN">${[['auto','Automatic (all available)'],[10,10],[20,20],[30,30],[50,50],[100,100]].map(([v,n])=>`<option value="${v}" ${String(f.n)===String(v)?'selected':''}>${n}</option>`).join('')}</select></label>
   <label class="fld"><span>Difficulty</span><select id="qD">${[['mixed','Mixed'],['easy','Easy'],['medium','Medium'],['hard','Hard']].map(([v,n])=>`<option value="${v}" ${f.d===v?'selected':''}>${n}</option>`).join('')}</select></label>
   <p class="mut" id="qC">${pool.length} question${pool.length===1?'':'s'} match</p>
@@ -494,6 +496,15 @@ V.quiz=()=>{title('Question Bank');const f=st.qf=Object.assign({scope:'all',type
 V.run=p=>{const {qs,mode,label,ans}=p;title(mode==='exam'?'Exam Mode':'Study Mode');
  if(p.i>=qs.length)return result(p);
  const q=qs[p.i],k=ans[p.i],shown=mode==='study'&&k!==undefined;
+ if(q.type==='short'){const T=p.txt=p.txt||{},R=p.rv=p.rv||{},rv=R[p.i]||k!==undefined;
+  const mark=v=>on(()=>{ans[p.i]=v;if(mode==='study')record(q,v);render('run',p)});
+  paint(`<p class="mut">${esc(label)} · Question ${p.i+1} of ${qs.length}</p><div class="prog"><i style="width:${p.i/qs.length*100}%"></i></div><div>${qTags(q)}</div><h2>${esc(q.q)}</h2>
+  <label class="fld"><span>Your answer (optional, to compare with the model answer)</span><textarea id="sa" rows="4" ${rv?'readonly':''}>${esc(T[p.i]||'')}</textarea></label>
+  ${rv?`<div class="note"><b>Model answer</b><br>${esc(q.o[0])}${q.e?`<br><br>${esc(q.e)}`:''}${qSource(q)}</div>
+   ${k===undefined?`<p class="mut">Compare your answer, then mark yourself honestly:</p><div class="acts"><button class="btn p" ${mark(0)}>I got it</button><button class="btn" ${mark(1)}>I missed it</button></div>`:`<p><b class="${k===0?'':'red'}">${k===0?'Marked: got it':'Marked: missed it'}</b></p>`}`
+   :`<div class="acts"><button class="btn p" id="sh">Show model answer</button></div>`}
+  <div class="acts">${mode==='exam'&&p.i?`<button class="btn" ${on(()=>{p.i--;render('run',p)})}>Previous</button>`:''}${k!==undefined?`<button class="btn p" ${on(()=>{p.i++;render('run',p)})}>${p.i+1===qs.length?'Finish':'Next'}</button>`:''}</div>`);
+  const sa=$('sa'),sh=$('sh');if(sa&&!rv)sa.oninput=()=>{T[p.i]=sa.value};if(sh)sh.onclick=()=>{T[p.i]=sa.value;R[p.i]=1;render('run',p)};return}
  paint(`<p class="mut">${esc(label)} · Question ${p.i+1} of ${qs.length}</p><div class="prog"><i style="width:${p.i/qs.length*100}%"></i></div><div>${qTags(q)}</div><h2>${esc(q.q)}</h2>
  ${q.o.map((o,j)=>`<button class="opt ${shown?(j===q.a?'ok':j===k?'no':''):(j===k?'sel':'')}" ${on(()=>{if(shown)return;ans[p.i]=j;if(mode==='study')record(q,j);render('run',p)})}><b>${String.fromCharCode(65+j)}.</b><span>${esc(o)}</span></button>`).join('')}
  ${shown?`<div class="note"><b class="${k===q.a?'':'red'}">${k===q.a?'Correct':'Not quite'}</b><br>${qWhy(q)}${qSource(q)}</div>`:''}
@@ -503,7 +514,7 @@ function result(p){const {qs,mode,label,ans}=p,c=qs.filter((q,i)=>ans[i]===q.a).
  if(!p.saved){p.saved=true;if(mode==='exam')qs.forEach((q,i)=>record(q,ans[i]));logRun(label,mode,qs.length,c)}
  paint(`<div class="card" style="text-align:center"><b style="font-size:36px;color:var(--head)">${Math.round(c/qs.length*100)}%</b><br><span class="mut">${c} of ${qs.length} correct</span></div>
  <div class="acts"><button class="btn p" ${on(()=>swap('run',{qs:shuffle(qs),mode,label,i:0,ans:[]}))}>Try again</button><button class="btn" ${on(()=>tab('quiz'))}>Question Bank</button></div>
- <h2>Review</h2>${qs.map((q,i)=>`<div class="card"><b>${esc(q.q)}</b><p class="${ans[i]===q.a?'':'red'}">Your answer: ${esc(q.o[ans[i]]??'—')}</p>${ans[i]===q.a?'':`<p>Correct: <b>${esc(q.o[q.a])}</b></p>`}<p class="mut">${qWhy(q)}</p>${qSource(q)}</div>`).join('')}`)}
+ <h2>Review</h2>${qs.map((q,i)=>`<div class="card"><b>${esc(q.q)}</b>${q.type==='short'?`<p>Your answer: ${esc((p.txt||{})[i]||'—')}</p><p>Model answer: <b>${esc(q.o[0])}</b></p><p class="${ans[i]===0?'':'red'}">${ans[i]===0?'Marked: got it':'Marked: missed it'}</p><p class="mut">${esc(q.e)}</p>`:`<p class="${ans[i]===q.a?'':'red'}">Your answer: ${esc(q.o[ans[i]]??'—')}</p>${ans[i]===q.a?'':`<p>Correct: <b>${esc(q.o[q.a])}</b></p>`}<p class="mut">${qWhy(q)}</p>`}${qSource(q)}</div>`).join('')}`)}
 
 /* ---------- ask (offline search over the sources) ---------- */
 V.ai=p=>{title('Ask your sources');
@@ -665,10 +676,11 @@ const TPN={};TP.forEach((t,k)=>{const n=t.name.toLowerCase();if(!(n in TPN))TPN[
 let QBC=LS.g('obg_qb')||{},SRC=[];
 async function getAll(path,auth=true){const out=[];for(let o=0;;o+=1000){const r=await api(path+`&limit=1000&offset=${o}`,{},auth);out.push(...r);if(r.length<1000)return out}}
 function dbQ(r){const lec=BY[r.lec]?r.lec:null;return{i:'d'+r.id,id:r.id,q:r.stem,o:r.options,a:r.answer,e:r.explanation||'',w:r.why_wrong||[],ref:r.ref,lec,
- tp:lec?BY[lec].tp:TPN[(r.topic||'').toLowerCase()],di:lec?BY[lec].di:undefined,sid:r.source_id,type:r.type||'sba',d:r.difficulty||'medium'}}
+ tp:lec?BY[lec].tp:TPN[(r.topic||'').toLowerCase()],di:lec?BY[lec].di:undefined,sid:r.source_id,type:r.type||'sba',d:r.difficulty||'medium',f:r.focus||''}}
 function buildQS(){SRC=(QBC.s||[]);QS=QS0.concat((QBC.q||[]).map(dbQ))}
 async function syncQB(){if(!navigator.onLine)return;try{
- const [q,s]=await Promise.all([getAll('/rest/v1/questions?select=id,source_id,type,difficulty,topic,lec,stem,options,answer,explanation,why_wrong,ref&status=eq.approved&order=id',!!sess),api('/rest/v1/qb_sources?select=id,title,kind,file_name&order=id',{},!!sess)]);
+ const QP='/rest/v1/questions?select=id,source_id,type,difficulty,topic,lec,stem,options,answer,explanation,why_wrong,ref',QE='&status=eq.approved&order=id';
+ const [q,s]=await Promise.all([getAll(QP+',focus'+QE,!!sess).catch(()=>getAll(QP+QE,!!sess)),api('/rest/v1/qb_sources?select=id,title,kind,file_name&order=id',{},!!sess)]);
  const old=QS.length;QBC={t:Date.now(),q,s};LS.s('obg_qb',QBC);buildQS();
  if(cur&&['quiz','home','prog'].includes(cur[0])&&QS.length!==old)render(...cur)}catch(e){}}
 buildQS();
@@ -677,27 +689,35 @@ const L=j=>String.fromCharCode(65+j);
 function qSource(q){return BY[q.lec]?`<button class="btn" style="margin-top:8px" ${on(()=>go('read',{id:q.lec}))}>Open source: ${esc(BY[q.lec].t)}${q.ref&&q.sid?' · '+esc(q.ref):''}</button>`
  :(q.sid?`<div class="mut" style="margin-top:6px">Source: ${esc(srcName(q))}${q.ref?' · '+esc(q.ref):''}</div>`:'')}
 function qWhy(q){const w=q.w||[];return `${esc(q.e)}${w.some(Boolean)?`<ul class="ww">${q.o.map((o,j)=>j===q.a||!w[j]?'':`<li><b>${L(j)}. ${esc(o)}</b> — ${esc(w[j])}</li>`).join('')}</ul>`:''}`}
-const qTags=q=>`<span class="tag ${q.type==='case'?'case':''}">${q.type==='case'?'Clinical scenario':'SBA'}</span>${q.d?`<span class="tag">${q.d[0].toUpperCase()+q.d.slice(1)}</span>`:''}`;
+const TYN={sba:'SBA',case:'Clinical scenario',tf:'True / False',short:'Short answer'};
+const qTags=q=>`<span class="tag ${q.type==='case'?'case':''}">${TYN[q.type]||'SBA'}</span>${q.d?`<span class="tag">${q.d[0].toUpperCase()+q.d.slice(1)}</span>`:''}${q.f?`<span class="tag">${esc(q.f)}</span>`:''}`;
 
 /* ---------- checks: validation, duplicates ---------- */
 const toks=s=>new Set(words(s));
 const simJ=(a,b)=>{let n=0;for(const x of a)if(b.has(x))n++;return n/((a.size+b.size-n)||1)};
 const known=r=>({id:r.id,sid:r.source_id,stem:r.stem,t:toks(r.stem+' '+(r.options||[])[r.answer])});
 function cleanQs(list,ch,src,K){const out=[],names=TP.map(t=>t.name);
- for(const q of list||[]){const f=[],o=(q.options||[]).map(s=>String(s||'').trim()).filter(Boolean);let a=+q.answer;
-  if(!q.stem||String(q.stem).trim().length<12||o.length<4||o.length>6||!(a>=0&&a<o.length)||new Set(o.map(s=>s.toLowerCase())).size!==o.length)continue;
+ for(const q of list||[]){const f=[],ty=['case','tf','short'].includes(q.type)?q.type:'sba';let o,a;
+  if(ty==='tf'){o=['True','False'];const v=q.answer;a=v===true||/^true$/i.test(String(v).trim())?0:v===false||/^false$/i.test(String(v).trim())?1:(+v===0||+v===1)?+v:-1}
+  else if(ty==='short'){const ma=[q.model_answer,q.answer_text,Array.isArray(q.options)?q.options[0]:'',typeof q.answer==='string'?q.answer:''].map(s=>String(s||'').trim()).find(Boolean)||'';o=[ma];a=0}
+  else{o=(q.options||[]).map(s=>String(s||'').trim()).filter(Boolean);a=+q.answer}
+  if(!q.stem||String(q.stem).trim().length<12)continue;
+  if(ty==='tf'){if(a<0)continue}else if(ty==='short'){if(o[0].length<3)continue}
+  else if(o.length<4||o.length>6||!(a>=0&&a<o.length)||new Set(o.map(s=>s.toLowerCase())).size!==o.length)continue;
   let w=(q.why_wrong||[]).map(s=>String(s||'').trim());
+  if(ty==='tf'||ty==='short')w=o.map((_,j)=>j===a?'':(w[j]||''));
+  else{
   if(w.length===o.length-1){const x=[...w];w=o.map((_,j)=>j===a?'':x.shift())}
-  if(w.length!==o.length||w.some((s,j)=>j!==a&&!s)){f.push('Some wrong options are not explained');w=o.map((_,j)=>w[j]||'')}
+  if(w.length!==o.length||w.some((s,j)=>j!==a&&!s)){f.push('Some wrong options are not explained');w=o.map((_,j)=>w[j]||'')}}
   if(String(q.explanation||'').trim().length<25)f.push('Short explanation');
-  if(o.some(s=>/all of the above|none of the above|both (a|b)|^[A-E] and [A-E]$/i.test(s)))f.push('Combined option');
+  if(ty==='tf'||ty==='short'){}else if(o.some(s=>/all of the above|none of the above|both (a|b)|^[A-E] and [A-E]$/i.test(s)))f.push('Combined option');
   else{const p=shuffle(o.map((_,j)=>j));const o2=p.map(k=>o[k]),w2=p.map(k=>w[k]);a=p.indexOf(a);o.splice(0,o.length,...o2);w=w2}
   let topic=src.topic||names.find(n=>n.toLowerCase()===String(q.topic||'').toLowerCase().trim())||null;
   if(!topic&&ch.lec&&BY[ch.lec])topic=TP[BY[ch.lec].tp].name;if(!topic)f.push('No topic');
   const kn={t:toks(q.stem+' '+o[a])};let dup=null,best=0;for(const k of K){const s=simJ(kn.t,k.t);if(s>best){best=s;dup=k}}
   if(best>=.6)f.push(`Possible duplicate${dup.id?' of #'+dup.id:''}: “${dup.stem.slice(0,90)}”`);
   K.push({stem:q.stem,t:kn.t,sid:src.id});
-  out.push({source_id:src.id,chunk_id:ch.id,type:q.type==='case'?'case':'sba',difficulty:['easy','medium','hard'].includes(q.difficulty)?q.difficulty:'medium',topic,lec:ch.lec||null,
+  out.push({source_id:src.id,chunk_id:ch.id,type:ty,focus:String(q.focus||'').trim()||null,difficulty:['easy','medium','hard'].includes(q.difficulty)?q.difficulty:'medium',topic,lec:ch.lec||null,
    stem:String(q.stem).trim(),options:o,answer:a,explanation:String(q.explanation||'').trim(),why_wrong:w,ref:String(q.ref||'').trim()||ch.ref,point:(q.points||[]).join(','),flags:f,status:'draft',_p:q.points||[]})}
  return out}
 
@@ -716,15 +736,16 @@ V.qadmin=async()=>{title('Question bank');if(!isAdm())return tab('home');const m
  paint(` <h2>Import questions (free, no API key)</h2><div class="card">
   <label class="fld"><span>Title of the source</span><input id="qjT" placeholder="e.g. Pre-eclampsia lecture"></label>
   <label class="fld"><span>Category</span><select id="qjC">${Object.entries(KINDS).map(([k,n])=>`<option value="${k}">${n}</option>`).join('')}</select></label>
-  <label class="fld"><span>Questions file (.json) written by Claude in the chat</span><input id="qjF" type="file" accept=".json,application/json,.txt"></label>
+  <label class="fld"><span>Paste the questions here (JSON written by Claude in the chat)</span><textarea id="qjP" rows="6" placeholder='[ { "type": "sba", "stem": "...", ... } ]'></textarea></label>
+  <label class="fld"><span>Or choose a file (.json)</span><input id="qjF" type="file" accept=".json,application/json,.txt"></label>
   <div class="err" id="qjE"></div>
-  <button class="btn pr" ${on(async el=>{const E=$('qjE'),f=$('qjF').files[0];E.style.color='';if(!f)return E.textContent='Choose the questions file';el.disabled=true;
-   try{let j=JSON.parse((await f.text()).replace(/^﻿/,''));if(!Array.isArray(j))j=j.questions;if(!Array.isArray(j)||!j.length)throw new Error('The file has no questions');
-    const title=$('qjT').value.trim()||f.name.replace(/\.[^.]+$/,'');E.style.color='var(--mut)';E.textContent='Checking duplicates…';
+  <button class="btn pr" ${on(async el=>{const E=$('qjE'),pt=$('qjP').value.trim(),f=$('qjF').files[0];E.style.color='';if(!pt&&!f)return E.textContent='Paste the questions or choose a file';el.disabled=true;
+   try{let j=JSON.parse((pt||await f.text()).replace(/^﻿/,'').replace(/^```(?:json)?\s*|\s*```$/g,''));if(!Array.isArray(j))j=j.questions;if(!Array.isArray(j)||!j.length)throw new Error('The file has no questions');
+    const fn=f?f.name:'pasted '+new Date().toISOString().slice(0,10),title=$('qjT').value.trim()||fn.replace(/\.[^.]+$/,'');E.style.color='var(--mut)';E.textContent='Checking duplicates…';
     const K=(await getAll('/rest/v1/questions?select=id,source_id,stem,options,answer&status=neq.rejected&order=id')).map(known);
-    const [src]=await api('/rest/v1/qb_sources',{m:'POST',h:{Prefer:'return=representation'},b:{title,kind:$('qjC').value,file_name:'import: '+f.name,units:0,status:'done'}});
+    const [src]=await api('/rest/v1/qb_sources',{m:'POST',h:{Prefer:'return=representation'},b:{title,kind:$('qjC').value,file_name:'import: '+fn,units:0,status:'done'}});
     const rows=cleanQs(j,{id:null,ref:''},{id:src.id,topic:null},K).map(({_p,...r})=>r);
-    if(!rows.length){await api('/rest/v1/qb_sources?id=eq.'+src.id,{m:'DELETE'});throw new Error('No valid questions found: each needs a stem, 4 to 6 different options and a valid answer number')}
+    if(!rows.length){await api('/rest/v1/qb_sources?id=eq.'+src.id,{m:'DELETE'});throw new Error('No valid questions found: SBA/case need a stem, 4 to 6 different options and an answer number; true/false needs answer true or false; short needs model_answer')}
     for(let i=0;i<rows.length;i+=100)await api('/rest/v1/questions',{m:'POST',b:rows.slice(i,i+100)});
     toast(`${rows.length} of ${j.length} questions imported as drafts`);render('qadmin')}
    catch(x){E.style.color='';E.textContent=x.message;el.disabled=false}})}>Import as drafts</button>
@@ -739,21 +760,22 @@ V.qreview=async p=>{const me=cur;title('Review questions');if(!isAdm())return ta
  const setSt=async(ids,status,el)=>{for(let i=0;i<ids.length;i+=150)await api(`/rest/v1/questions?id=in.(${ids.slice(i,i+150).join(',')})`,{m:'PATCH',b:{status,reviewed_at:new Date().toISOString()}});syncQB();
   if(el){const c=el.closest('.qc');c.style.opacity=.45;c.querySelector('.acts').innerHTML=`<span class="mut">${status==='approved'?'✓ Approved':status==='rejected'?'Rejected':'Back to drafts'}</span>`}};
  const card=q=>`<div class="card qc" id="q${q.id}">${view(q)}</div>`;
- const view=q=>`${qTags({type:q.type,d:q.difficulty})}${q.topic?`<span class="tag">${esc(q.topic)}</span>`:''}<span class="tag">${esc(q.ref||'')}</span>${(q.flags||[]).map(x=>`<span class="tag flag">${esc(x)}</span>`).join('')}
-  <div class="stem">#${q.id} · ${esc(q.stem)}</div>${q.options.map((o,j)=>`<div class="o ${j===q.answer?'ok':''}"><b>${L(j)}.</b> ${esc(o)}${j===q.answer?' ✓':''}${q.why_wrong&&q.why_wrong[j]?`<small>${esc(q.why_wrong[j])}</small>`:''}</div>`).join('')}
+ const view=q=>`${qTags({type:q.type,d:q.difficulty,f:q.focus})}${q.topic?`<span class="tag">${esc(q.topic)}</span>`:''}<span class="tag">${esc(q.ref||'')}</span>${(q.flags||[]).map(x=>`<span class="tag flag">${esc(x)}</span>`).join('')}
+  <div class="stem">#${q.id} · ${esc(q.stem)}</div>${q.type==='short'?`<div class="o ok"><b>Model answer:</b> ${esc(q.options[0]||'')}</div>`:q.options.map((o,j)=>`<div class="o ${j===q.answer?'ok':''}"><b>${L(j)}.</b> ${esc(o)}${j===q.answer?' ✓':''}${q.why_wrong&&q.why_wrong[j]?`<small>${esc(q.why_wrong[j])}</small>`:''}</div>`).join('')}
   <p><b>Explanation:</b> ${esc(q.explanation||'')}</p>
   <div class="acts">${q.status!=='approved'?`<button class="btn p" ${on(el=>setSt([q.id],'approved',el))}>Approve</button>`:''}${q.status!=='rejected'?`<button class="btn" ${on(el=>setSt([q.id],'rejected',el))}>Reject</button>`:''}${q.status!=='draft'?`<button class="btn" ${on(el=>setSt([q.id],'draft',el))}>Back to draft</button>`:''}<button class="btn" ${on(el=>edit(q,el.closest('.qc')))}>Edit</button></div>`;
  const edit=(q,box)=>{box.innerHTML=`<label class="fld"><span>Stem</span><textarea rows="4" data-k="stem">${esc(q.stem)}</textarea></label>
-  ${q.options.map((o,j)=>`<label class="fld"><span>Option ${L(j)}</span><input data-o="${j}" value="${esc(o)}"></label><label class="fld"><span>Why ${L(j)} is wrong (leave empty for the correct one)</span><input data-w="${j}" value="${esc((q.why_wrong||[])[j]||'')}"></label>`).join('')}
+  ${q.options.map((o,j)=>`<label class="fld"><span>${q.type==='short'?'Model answer':'Option '+L(j)}</span><input data-o="${j}" value="${esc(o)}"></label><label class="fld"><span>Why ${L(j)} is wrong (leave empty for the correct one)</span><input data-w="${j}" value="${esc((q.why_wrong||[])[j]||'')}"></label>`).join('')}
   <label class="fld"><span>Correct option</span><select data-k="answer">${q.options.map((_,j)=>`<option value="${j}" ${j===q.answer?'selected':''}>${L(j)}</option>`).join('')}</select></label>
   <label class="fld"><span>Explanation</span><textarea rows="4" data-k="explanation">${esc(q.explanation||'')}</textarea></label>
-  <label class="fld"><span>Type</span><select data-k="type"><option value="sba" ${q.type==='sba'?'selected':''}>SBA</option><option value="case" ${q.type==='case'?'selected':''}>Clinical scenario</option></select></label>
+  <label class="fld"><span>Type</span><select data-k="type"><option value="sba" ${q.type==='sba'?'selected':''}>SBA</option><option value="case" ${q.type==='case'?'selected':''}>Clinical scenario</option><option value="tf" ${q.type==='tf'?'selected':''}>True / False</option><option value="short" ${q.type==='short'?'selected':''}>Short answer</option></select></label>
+  <label class="fld"><span>Focus (e.g. diagnosis, management, investigation)</span><input data-k="focus" value="${esc(q.focus||'')}"></label>
   <label class="fld"><span>Difficulty</span><select data-k="difficulty">${['easy','medium','hard'].map(d=>`<option ${q.difficulty===d?'selected':''}>${d}</option>`).join('')}</select></label>
   <label class="fld"><span>Topic</span><select data-k="topic"><option value="">—</option>${TP.map(t=>`<option ${q.topic===t.name?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>
   <label class="fld"><span>Reference (page / slide)</span><input data-k="ref" value="${esc(q.ref||'')}"></label>
   <div class="acts"><button class="btn p" ${on(async()=>{const g=s=>box.querySelector(s).value.trim(),b={stem:g('[data-k=stem]'),options:q.options.map((_,j)=>g(`[data-o="${j}"]`)),why_wrong:q.options.map((_,j)=>g(`[data-w="${j}"]`)),
-   answer:+g('[data-k=answer]'),explanation:g('[data-k=explanation]'),type:g('[data-k=type]'),difficulty:g('[data-k=difficulty]'),topic:g('[data-k=topic]')||null,ref:g('[data-k=ref]'),flags:[]};
-   if(!b.stem||b.options.some(o=>!o))return toast('Stem and all options are needed');b.why_wrong[b.answer]='';
+   answer:+g('[data-k=answer]'),explanation:g('[data-k=explanation]'),type:g('[data-k=type]'),difficulty:g('[data-k=difficulty]'),topic:g('[data-k=topic]')||null,ref:g('[data-k=ref]'),focus:g('[data-k=focus]')||null,flags:[]};
+   if(!b.stem||b.options.some(o=>!o))return toast('Stem and all options are needed');const need={tf:2,short:1}[b.type];if(need?b.options.length!==need:b.options.length<4)return toast('The type does not match the number of options');b.why_wrong[b.answer]='';
    try{await api('/rest/v1/questions?id=eq.'+q.id,{m:'PATCH',b});Object.assign(q,b);box.innerHTML=view(q);toast('Saved');if(q.status==='approved')syncQB()}catch(x){toast(x.message)}})}>Save</button>
   <button class="btn" ${on(()=>{box.innerHTML=view(q)})}>Cancel</button></div>`};
  paint(`<p class="mut">${esc(S[0]?.title||'')}</p>
