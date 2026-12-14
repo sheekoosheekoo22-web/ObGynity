@@ -526,7 +526,7 @@ V.topic=({k})=>{const t=TP[k],ids=t.l.map(a=>a.id);title(t.name);
 
 const _tk=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,'');
 const dvOf=r=>{if(r.dv)return r.dv;const k=_tk(r.title),f=k&&TOPLINKS.concat(TOPLINKS2).find(x=>_tk(x[0])===k);return f?f[2]:'X'};
-let CHS={};const CHN={sheets:['https://t.me/ObsGynPed_41_42_43','obg_chn'],lectures:['https://t.me/+Pr1kTDxlg1BlYTg8','obg_chn2']};
+let CHS={};const CHN={sheets:['https://t.me/ObsGynPed_41_42_43','obg_chn','https://t.me/+hvKdvhYyw5M0ZDZk'],lectures:['https://t.me/+Pr1kTDxlg1BlYTg8','obg_chn2']};
 const impC=r=>{const m=/Exam importance: (High|Medium|Low)/.exec((r&&r.i)||'');return m?'imp-'+m[1]:''};
 const impKey=l=>l.some(impC)?'<p class="mut impk">Exam importance: <span class="imp-High">High</span><span class="imp-Medium">Medium</span><span class="imp-Low">Low</span></p>':'';
 const SHD=[['O','Obstetrics'],['G','Gynaecology'],['X','Other files']];
@@ -534,7 +534,7 @@ V.shift=({d,id:sid})=>{sid=sid||'sheets';const nm=d==='X'&&sid==='lectures'?'Dr 
  const draw=()=>{const M=matOf(sid).filter(r=>dvOf(r)===d);paint(M.length?impKey(M)+(M.some(r=>r.st&&!lkKeys(r).length)?'<p class="mut" style="color:#d32f2f">Red = no lecture text available yet.</p>':'')+M.map(r=>row(r.st&&!lkKeys(r).length?`<span style="color:#d32f2f;font-weight:700">${esc(r.title)}</span>`:esc(r.title),r.st?esc(r.url.replace(/^https?:\/\//,'')):'',()=>go('file',{id:r.id}),impC(r),'sheet')).join(''):'<div class="card"><b>Nothing here yet</b></div>')};
  draw();loadMat().then(ch=>{if(ch&&cur&&cur[0]==='shift')draw()})};
 V.group=({id})=>{const s=SOURCES.find(x=>x.id===id);title(s.name);
- if(id==='sheets'||id==='lectures'){const ban=()=>{const c=CHN[id];return !c||CHS[id]||LS.g(c[1])?'':`<div class="card"><b>Join the channel first</b><p class="mut">Make sure you have joined the channel to open the lecture links.</p><div class="acts"><a class="btn p" href="${escA(c[0])}" target="_blank" rel="noopener">Open channel</a></div><div class="acts"><button class="btn" ${on(()=>{CHS[id]=1;draw()})}>Done</button><button class="btn" ${on(()=>{LS.s(c[1],1);draw()})}>Don't show again</button></div></div>`};
+ if(id==='sheets'||id==='lectures'){const ban=()=>{const c=CHN[id];return !c||CHS[id]||LS.g(c[1])?'':`<div class="card"><b>Join the ${c[2]?'channels':'channel'} first</b><p class="mut">Make sure you have joined ${c[2]?'both channels':'the channel'} to open the lecture links.</p><div class="acts"><a class="btn p" href="${escA(c[0])}" target="_blank" rel="noopener">${c[2]?'Open channel 1':'Open channel'}</a>${c[2]?`<a class="btn p" href="${escA(c[2])}" target="_blank" rel="noopener">Open channel 2</a>`:''}</div><div class="acts"><button class="btn" ${on(()=>{CHS[id]=1;draw()})}>Done</button><button class="btn" ${on(()=>{LS.s(c[1],1);draw()})}>Don't show again</button></div></div>`};
  const draw=()=>{const M=matOf(id);paint(ban()+(SHD.map(([k,n])=>{if(k==='X'&&id==='lectures')n='Dr Tariq Sheets';const c=M.filter(r=>dvOf(r)===k).length;const one=k==='X'&&id==='lectures'&&c===1?M.find(r=>dvOf(r)==='X'):null;return one?row(n,'',()=>go('file',{id:one.id}),'',s.ic):c?row(n,`${c} topic${c>1?'s':''}`,()=>go('shift',{d:k,id}),'',s.ic):''}).join('')||'<div class="card"><b>Nothing here yet</b></div>'))};draw();loadMat().then(ch=>{if(ch&&cur&&cur[0]==='group')draw()});return}
  const draw=()=>{const M=matOf(id);paint(s.items.length||M.length?DOCS.map((d,di)=>d.src!==id?'':row(dn(d),`${ALL.filter(a=>a.di===di).length} chapters`,()=>go('doc',{di}),'',s.ic)).join('')+M.map(r=>row(r.st&&!lkKeys(r).length?`<span style="color:#d32f2f;font-weight:700">${esc(r.title)}</span>`:esc(r.title),r.st?esc(r.url.replace(/^https?:\/\//,'')):'',()=>go('file',{id:r.id}),'',s.ic)).join(''):`<div class="card"><b>Nothing here yet</b><p class="mut">${{exams:'Previous exam papers',sheets:'Previous shift lectures',lectures:'Last shift lectures',current:'Current shift lectures',books:'Books'}[id]} will appear here once they are added.</p></div>`)};
  draw();loadMat().then(ch=>{if(ch&&cur&&cur[0]==='group')draw()})};
@@ -653,7 +653,7 @@ V.cards=({ids,label,lk})=>{title('Flashcards');const C=[];(lk||[]).forEach(k=>{(
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 /* Quick Practice: up to 2 previously missed questions, then unseen ones, then the rest */
 function quickSet(n){const miss=shuffle(QS.filter(q=>st.qs[q.i]&&!st.qs[q.i].last)),fresh=shuffle(QS.filter(q=>!st.qs[q.i])),rest=shuffle(QS.filter(q=>st.qs[q.i]&&st.qs[q.i].last)),pick=[],take=(a,k)=>{for(const q of a){if(pick.length>=k)break;if(!pick.includes(q))pick.push(q)}};take(miss,2);take(fresh,n);take(rest,n);take(miss,n);return pick.slice(0,n)}
-function run(qs,mode,label){go('run',{qs:shuffle(qs),mode,label,i:0,ans:[]})}
+function run(qs,mode,label){go('run',{qs:shuffle(qs),mode,label,i:0,ans:[],tl:mode==='exam'&&st.qtm?qs.length*st.qtm:0})}
 function record(q,k){const ok=k===q.a,r=st.qs[q.i]||{n:0,c:0};r.n++;r.c+=ok;r.last=ok;st.qs[q.i]=r;st.a++;st.c+=ok;save()}
 function logRun(label,mode,n,c){st.log.unshift({d:Date.now(),label,mode,n,c});st.log.length=Math.min(st.log.length,50);save()}
 
@@ -704,34 +704,48 @@ V.quiz=()=>{title('Question Bank');const f=st.qf=Object.assign({scope:'all',type
   <div class="fld"><span>Question types</span><div class="seg" style="margin:0;flex-wrap:wrap">${[['sba','SBA'],['case','Scenarios'],['tf','True / False'],['short','Short answer']].map(([k,n])=>`<button class="${f.types.includes(k)?'on':''}" ${on(()=>{const t=f.types.includes(k)?f.types.filter(x=>x!==k):[...f.types,k];if(!t.length)return toast('Choose at least one type');f.types=t;save();swap('quiz',{})})}>${n}</button>`).join('')}</div></div>
   <label class="fld"><span>Number of questions</span><select id="qN">${[['auto','Automatic (all available)'],[10,10],[20,20],[30,30],[50,50],[100,100]].map(([v,n])=>`<option value="${v}" ${String(f.n)===String(v)?'selected':''}>${n}</option>`).join('')}</select></label>
   <label class="fld"><span>Difficulty</span><select id="qD">${[['mixed','Mixed'],['easy','Easy'],['medium','Medium'],['hard','Hard']].map(([v,n])=>`<option value="${v}" ${f.d===v?'selected':''}>${n}</option>`).join('')}</select></label>
+  ${mode==='exam'?`<label class="fld"><span>Timer</span><select id="qT">${[[0,'Off'],[30,'30 seconds per question'],[45,'45 seconds per question'],[60,'60 seconds per question'],[90,'90 seconds per question']].map(([v,n])=>`<option value="${v}" ${(st.qtm||0)===v?'selected':''}>${n}</option>`).join('')}</select></label>`:''}
   <p class="mut" id="qC">${pool.length} question${pool.length===1?'':'s'} match</p>
   <button class="btn pr" id="qGo">Start ${mode==='study'?'practice':'exam'}</button></div>`);
- const read=()=>{f.scope=$('qS').value;if(f.scope!=='sel')f.ids=[];f.n=$('qN').value;f.d=$('qD').value;save()};
- ['qS','qN','qD'].forEach(i=>$(i).onchange=()=>{read();swap('quiz',{})});
+ const read=()=>{f.scope=$('qS').value;if(f.scope!=='sel')f.ids=[];f.n=$('qN').value;f.d=$('qD').value;if($('qT'))st.qtm=+$('qT').value;save()};
+ ['qS','qN','qD'].forEach(i=>$(i).onchange=()=>{read();swap('quiz',{})});if($('qT'))$('qT').onchange=read;
  $('qGo').onclick=()=>{read();const p=qPool(f);if(!p.length)return toast('No questions match these choices');const n=f.n==='auto'?p.length:Math.min(+f.n,p.length);run(shuffle(p).slice(0,n),mode,scopeName(f.scope))};
  if(isAdm())m.insertAdjacentHTML('beforeend','<div class="acts"><button class="btn" id="qAd">Admin: add files & review questions</button></div>'),$('qAd').onclick=()=>go('qadmin')};
 
+const tmFmt=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const tmHtml=p=>p.tl&&p.mode==='exam'&&p.end?` · <b id="tm">${tmFmt((p.end-Date.now())/1000)}</b>`:'';
+let tmI=null;
+function tmStart(p){clearInterval(tmI);if(!p.tl||p.mode!=='exam'||p.i>=p.qs.length)return;
+ if(!p.end)p.end=Date.now()+p.tl*1000;
+ if(Date.now()>=p.end){p.timeUp=1;p.i=p.qs.length;return}
+ tmI=setInterval(()=>{if(!cur||cur[0]!=='run'||cur[1]!==p||p.i>=p.qs.length)return clearInterval(tmI);
+  const r=(p.end-Date.now())/1000,el=$('tm');
+  if(r<=0){clearInterval(tmI);p.timeUp=1;p.i=p.qs.length;return render('run',p)}
+  if(el){el.textContent=tmFmt(r);el.style.color=r<=60?'var(--red)':''}},1000)}
+
 V.run=p=>{const {qs,mode,label,ans}=p;title(mode==='exam'?'Exam Mode':'Study Mode');
+ tmStart(p);
  if(p.i>=qs.length)return result(p);
  const q=qs[p.i],k=ans[p.i],shown=mode==='study'&&k!==undefined;
  if(q.type==='short'){const T=p.txt=p.txt||{},R=p.rv=p.rv||{},rv=R[p.i]||k!==undefined;
   const mark=v=>on(()=>{ans[p.i]=v;if(mode==='study')record(q,v);render('run',p)});
-  paint(`<p class="mut">${esc(label)} · Question ${p.i+1} of ${qs.length}</p><div class="prog"><i style="width:${p.i/qs.length*100}%"></i></div><div>${qTags(q)}</div><h2>${esc(q.q)}</h2>
+  paint(`<p class="mut">${esc(label)} · Question ${p.i+1} of ${qs.length}${tmHtml(p)}</p><div class="prog"><i style="width:${p.i/qs.length*100}%"></i></div><div>${qTags(q)}</div><h2>${esc(q.q)}</h2>
   <label class="fld"><span>Your answer (optional, to compare with the model answer)</span><textarea id="sa" rows="4" ${rv?'readonly':''}>${esc(T[p.i]||'')}</textarea></label>
   ${rv?`<div class="note"><b>Model answer</b><br>${esc(q.o[0])}${q.e?`<br><br>${esc(q.e)}`:''}${qSource(q)}</div>
    ${k===undefined?`<p class="mut">Compare your answer, then mark yourself honestly:</p><div class="acts"><button class="btn p" ${mark(0)}>I got it</button><button class="btn" ${mark(1)}>I missed it</button></div>`:`<p><b class="${k===0?'':'red'}">${k===0?'Marked: got it':'Marked: missed it'}</b></p>`}`
    :`<div class="acts"><button class="btn p" id="sh">Show model answer</button></div>`}
   <div class="acts">${mode==='exam'&&p.i?`<button class="btn" ${on(()=>{p.i--;render('run',p)})}>Previous</button>`:''}${k!==undefined?`<button class="btn p" ${on(()=>{p.i++;render('run',p)})}>${p.i+1===qs.length?'Finish':'Next'}</button>`:''}</div>`);
   const sa=$('sa'),sh=$('sh');if(sa&&!rv)sa.oninput=()=>{T[p.i]=sa.value};if(sh)sh.onclick=()=>{T[p.i]=sa.value;R[p.i]=1;render('run',p)};return}
- paint(`<p class="mut">${esc(label)} · Question ${p.i+1} of ${qs.length}</p><div class="prog"><i style="width:${p.i/qs.length*100}%"></i></div><div>${qTags(q)}</div><h2>${esc(q.q)}</h2>
+ paint(`<p class="mut">${esc(label)} · Question ${p.i+1} of ${qs.length}${tmHtml(p)}</p><div class="prog"><i style="width:${p.i/qs.length*100}%"></i></div><div>${qTags(q)}</div><h2>${esc(q.q)}</h2>
  ${q.o.map((o,j)=>`<button class="opt ${shown?(j===q.a?'ok':j===k?'no':''):(j===k?'sel':'')}" ${on(()=>{if(shown)return;ans[p.i]=j;if(mode==='study')record(q,j);render('run',p)})}><b>${String.fromCharCode(65+j)}.</b><span>${esc(o)}</span></button>`).join('')}
  ${shown?`<div class="note"><b class="${k===q.a?'':'red'}">${k===q.a?'Correct':'Not quite'}</b><br>${qWhy(q)}${qSource(q)}</div>`:''}
  <div class="acts">${mode==='exam'&&p.i?`<button class="btn" ${on(()=>{p.i--;render('run',p)})}>Previous</button>`:''}${(shown||mode==='exam')?`<button class="btn p" ${on(()=>{if(ans[p.i]===undefined)return toast('Choose an answer first');p.i++;render('run',p)})}>${p.i+1===qs.length?'Finish':'Next'}</button>`:''}</div>`)};
 
 function result(p){const {qs,mode,label,ans}=p,c=qs.filter((q,i)=>ans[i]===q.a).length;
- if(!p.saved){p.saved=true;if(mode==='exam')qs.forEach((q,i)=>record(q,ans[i]));logRun(label,mode,qs.length,c)}
+ if(!p.saved){p.saved=true;if(mode==='exam')qs.forEach((q,i)=>{if(ans[i]!==undefined)record(q,ans[i])});logRun(label,mode,qs.length,c)}
  paint(`<div class="card" style="text-align:center"><b style="font-size:36px;color:var(--head)">${Math.round(c/qs.length*100)}%</b><br><span class="mut">${c} of ${qs.length} correct</span></div>
- <div class="acts"><button class="btn p" ${on(()=>swap('run',{qs:shuffle(qs),mode,label,i:0,ans:[]}))}>Try again</button><button class="btn" ${on(()=>tab('quiz'))}>Question Bank</button></div>
+ ${p.timeUp?`<p class="mut" style="text-align:center">Time is up · ${qs.filter((q,i)=>ans[i]===undefined).length} unanswered</p>`:''}
+ <div class="acts"><button class="btn p" ${on(()=>swap('run',{qs:shuffle(qs),mode,label,i:0,ans:[],tl:p.tl}))}>Try again</button><button class="btn" ${on(()=>tab('quiz'))}>Question Bank</button></div>
  <h2>Review</h2>${qs.map((q,i)=>`<div class="card"><b>${esc(q.q)}</b>${q.type==='short'?`<p>Your answer: ${esc((p.txt||{})[i]||'—')}</p><p>Model answer: <b>${esc(q.o[0])}</b></p><p class="${ans[i]===0?'':'red'}">${ans[i]===0?'Marked: got it':'Marked: missed it'}</p><p class="mut">${esc(q.e)}</p>`:`<p class="${ans[i]===q.a?'':'red'}">Your answer: ${esc(q.o[ans[i]]??'—')}</p>${ans[i]===q.a?'':`<p>Correct: <b>${esc(q.o[q.a])}</b></p>`}<p class="mut">${qWhy(q)}</p>`}${qSource(q)}</div>`).join('')}`)}
 
 /* ---------- ask (offline search over the sources) ---------- */
@@ -854,8 +868,21 @@ function photo(f){if(!f)return;const r=new FileReader();r.onload=()=>{const im=n
  c.getContext('2d').drawImage(im,(im.width-k)/2,(im.height-k)/2,k,k,0,0,z,z);c.toBlob(async b=>{toast('Uploading photo…');const path=`${sess.uid}/${Date.now()}.jpg`;
   try{await api('/storage/v1/object/avatars/'+path,{m:'POST',raw:b,h:{'Content-Type':'image/jpeg'}});const url=`${SB}/storage/v1/object/public/avatars/${path}`;
    await api(prq(),{m:'PATCH',b:{avatar_url:url}});prof.avatar_url=url;LS.s('obg_prof',prof);paintMe();toast('Photo updated');render('profile')}catch(x){toast(x.message)}},'image/jpeg',.85)};im.src=r.result};r.readAsDataURL(f)}
+/* ---------- backup (export / import progress as a file) ---------- */
+const bkCard=()=>`<h2>Backup</h2><div class="card"><p class="mut">Your progress, highlights, drawings and bookmarks are stored in this browser. Export a file to keep a copy or to move to another device.</p><div class="acts"><button class="btn p" id="bkEx">Export backup</button><button class="btn" id="bkIm">Import backup</button></div><input type="file" id="bkF" accept=".json,application/json" hidden></div>`;
+function bkBind(){
+ $('bkEx').onclick=()=>{try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'ObGynity',v:1,t:Date.now(),data:st})],{type:'application/json'}));a.download='ObGynity-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('Backup downloaded')}catch(e){toast('Could not create the backup')}};
+ $('bkIm').onclick=()=>$('bkF').click();
+ $('bkF').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const r=new FileReader();
+  r.onload=()=>{try{const j=JSON.parse(r.result),d=j&&j.app==='ObGynity'&&j.data;if(!d||typeof d!=='object'||Array.isArray(d))throw 0;
+   const b=BLANK(),o={};for(const k in d){if(k in b&&b[k]!==null&&typeof b[k]==='object'&&(typeof d[k]!=='object'||d[k]===null||Array.isArray(d[k])!==Array.isArray(b[k])))continue;o[k]=d[k]}
+   if(!confirm('Replace the progress on this device with this backup?'))return;
+   st=Object.assign(BLANK(),o);save();theme();fontSize();toast('Backup restored');render('profile')}catch(x){toast('This is not a valid ObGynity backup')}};
+  r.onerror=()=>toast('Could not read the file');r.readAsText(f)};
+}
+
 V.profile=()=>{title('My Profile');
- if(!sess){m.innerHTML=`<div class="card" style="text-align:center"><div class="av">${ic('user')}</div><h2>You’re using ObGynity as a guest</h2><p class="mut">Create an account to get a profile and sync your progress across devices.</p><button class="btn pr" id="pIn">Sign in / Create account</button></div>`;$('pIn').onclick=()=>authUI('in');return}
+ if(!sess){m.innerHTML=`<div class="card" style="text-align:center"><div class="av">${ic('user')}</div><h2>You’re using ObGynity as a guest</h2><p class="mut">Create an account to get a profile and sync your progress across devices.</p><button class="btn pr" id="pIn">Sign in / Create account</button></div>${bkCard()}`;$('pIn').onclick=()=>authUI('in');bkBind();return}
  const u=prof||{},acc=st.a?Math.round(st.c/st.a*100):0;
  m.innerHTML=`<div style="text-align:center"><label class="av" title="Change photo">${u.avatar_url?`<img src="${escA(u.avatar_url)}" alt="">`:escA(u.full_name||'?')[0].toUpperCase()}<input type="file" accept="image/*" id="pPic" hidden></label>
  <h2 style="margin:10px 0 0">${escA(u.full_name)}</h2><div class="mut">@${escA(u.username)} · ${escA(sess.email)}</div>${u.bio?`<p>${escA(u.bio)}</p>`:''}
@@ -864,8 +891,9 @@ V.profile=()=>{title('My Profile');
  <h2>Basic info</h2><div class="card"><label class="fld"><span>Full name</span><input id="pN" value="${escA(u.full_name)}"></label><label class="fld"><span>Username</span><input id="pU" autocapitalize="none" value="${escA(u.username)}"></label>
  <label class="fld"><span>University / college</span><input id="pUni" value="${escA(u.university)}"></label><label class="fld"><span>Batch / year</span><input id="pB" value="${escA(u.batch)}"></label>
  <label class="fld"><span>Bio</span><textarea id="pBio" rows="2">${escA(u.bio)}</textarea></label><div class="err" id="pErr"></div><button class="btn pr" id="pSave">Save changes</button></div>
- <h2>Change password</h2><div class="card"><label class="fld"><span>Current password</span><input id="pO" type="password" autocomplete="current-password"></label><label class="fld"><span>New password</span><input id="pNw" type="password" autocomplete="new-password"></label><div class="err" id="pwErr"></div><button class="btn wd" id="pPw">Update password</button></div>
+ ${bkCard()}<h2>Change password</h2><div class="card"><label class="fld"><span>Current password</span><input id="pO" type="password" autocomplete="current-password"></label><label class="fld"><span>New password</span><input id="pNw" type="password" autocomplete="new-password"></label><div class="err" id="pwErr"></div><button class="btn wd" id="pPw">Update password</button></div>
  ${isAdm()?'<button class="btn pr" id="pAdm" style="margin-top:8px">Admin panel</button>':''}<button class="btn wd" id="pOut">Sign out</button><button class="btn wd" id="pDel" style="color:var(--red);border-color:var(--red)">Delete account</button>`;
+ bkBind();
  const need=()=>{if(!navigator.onLine){toast('You need internet for this');return true}};
  $('pPic').onchange=e=>{if(!need())photo(e.target.files[0])};
  if($('pRm'))$('pRm').onclick=async()=>{if(need())return;try{await api(prq(),{m:'PATCH',b:{avatar_url:null}});prof.avatar_url=null;LS.s('obg_prof',prof);paintMe();render('profile')}catch(x){toast(x.message)}};
