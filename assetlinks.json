@@ -1,8 +1,0 @@
-[{
-      "relation": ["delegate_permission/common.handle_all_urls"],
-      "target": {
-        "namespace": "android_app",
-        "package_name": "io.github.sheekoosheekoo22_web.twa",
-        "sha256_cert_fingerprints": ["46:D2:01:91:F0:01:E1:44:33:5C:5E:0B:CC:E7:73:10:30:0C:0C:19:EA:FA:43:4B:71:E5:1B:89:A2:74:D0:92"]
-      }
-    }]
