@@ -3201,10 +3201,10 @@ new MutationObserver(soon).observe(document.documentElement,{childList:true,subt
 #pgpill{position:fixed;left:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 84px);z-index:20;border:1px solid var(--line);border-radius:999px;padding:6px 12px;background:var(--bg,#fff);color:var(--head);font:600 13px sans-serif;opacity:.88;box-shadow:0 2px 8px #0003}
 #pglist{position:fixed;left:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 122px);z-index:21;max-width:80vw;max-height:45vh;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:8px;background:var(--bg,#fff)}#pglist button{display:block;width:100%;text-align:left;border:0;background:none;color:var(--head);padding:8px;font-size:14px}</style>
 <script>
-/* first-open instructions, shown once */
-(()=>{try{if(localStorage.getItem('obg_tip'))return}catch(e){return}
+/* instructions, shown once, the first time a page with hearts is opened */
+function pgTip(){if(document.getElementById('tip'))return;try{if(localStorage.getItem('obg_tip2'))return}catch(e){return}
  const d=document.createElement('div');d.id='tip';d.dir='rtl';d.setAttribute('role','dialog');d.innerHTML='<div><h3>كيف تستخدم التطبيق</h3><p>♡ اضغط القلب جنب أي صفحة عشان تحفظها، وتلقاها في زر Liked pages.</p><p>عداد الصفحة تحت: اضغطه عشان تمشي لأي رقم.</p><p>زر القلم: للتظليل والكتابة والممحاة.</p><button>فهمت</button></div>';
- d.querySelector('button').onclick=()=>{try{localStorage.setItem('obg_tip','1')}catch(e){}d.remove()};document.body.append(d)})();
+ d.querySelector('button').onclick=()=>{try{localStorage.setItem('obg_tip2','1')}catch(e){}d.remove()};document.body.append(d)}
 /* tapping elsewhere closes the page list */
 addEventListener('pointerdown',e=>{if(!e.target.closest('#pglist,#pgpill,.pgopen'))document.getElementById('pglist')?.remove()},true);
 /* light page numbers and hearts on every text page in the library */
@@ -3236,6 +3236,7 @@ addEventListener('pointerdown',e=>{if(!e.target.closest('#pglist,#pgpill,.pgopen
    b.onclick=e=>{e.stopPropagation();const r=liked()[d]||(liked()[d]={t:name,v,a:{id:a.id,tab:key?'key':v==='file'?'full':a.tab},p:{}});r.p[n]?delete r.p[n]:r.p[n]=label;save();paintH();show()};
    paintH();t.append(b);h.prepend(t)});
   if(!pill){pill=document.createElement('button');pill.id='pgpill';pill.dir='rtl';pill.onclick=menu;document.body.append(pill)}
+  pgTip();
   if(!m.querySelector('.pgopen')){const lb=document.createElement('button');lb.className='btn pgopen';lb.onclick=menu;
    const row=m.querySelector('.acts');if(row&&row.compareDocumentPosition(u[0])&4)row.append(lb);else{const d=document.createElement('div');d.className='acts';d.append(lb);(m.querySelector('#page')||u[0]).before(d)}}
   show()}
