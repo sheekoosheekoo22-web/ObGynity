@@ -905,7 +905,7 @@ function drawBar(){const el=$('tools');el.className=T.open?'open':'';m.dataset.t
  <div class="tr"><span class="hist">${arrows()}</span><button data-t="close">Done</button></div>`}
 $('tools').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.hm)T.hm=d.hm;else if(d.op)T.op=+d.op;else if(d.ns)T.ns=+d.ns;else if(d.c)T.color[T.tool]=d.c;else if(d.s)T.size=+d.s;else if(d.l)T.ls=d.l;else if(d.h)T.sh=d.h;else if(d.t==='open')return openTools();else if(d.t==='close'){T.open=false;T.last=T.tool;T.tool=null;T.min=false}else if(d.t==='expand')T.min=false;
- else if(d.t==='finger'){T.finger=!T.finger;toast(T.finger?'Pen and finger both write':'Pen writes, finger scrolls')}else if(d.r)T.rub=+d.r;else if(d.t==='part')T.part=!T.part;
+ else if(d.t==='finger'){T.finger=!T.finger;T.autoF=0;toast(T.finger?'Pen and finger both write':'Pen writes, finger scrolls')}else if(d.r)T.rub=+d.r;else if(d.t==='part')T.part=!T.part;
  else if(d.t==='clear'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to clear';return}T.clear&&T.clear();toast('Page cleared. Undo brings it back')}
  else if(d.t==='undo'||d.t==='redo'){inkHist(d.t==='undo');return}else if(d.t==='wheel')T.wheel=!T.wheel;else{T.tool=d.t;T.wheel=false}
  drawBar()});
@@ -956,7 +956,7 @@ function inkSetup(id,hlNow){const page=$('page');if(!page)return;T.doc=id;
  /* part mode cuts only what the circle touches; stroke mode removes the whole line */
  const erase=([x,y])=>{const R=RUB[T.rub],W=page.clientWidth,out=[];let changed=false;
   for(const s of st.ink[id]||[]){const a=abs(s);if(!a){out.push(s);continue}
-   if(s.t==='words'){if(a.some(([l,t,w,h])=>Math.hypot(x-Math.max(l,Math.min(x,l+w)),y-Math.max(t,Math.min(y,t+h)))<=R))changed=true;else out.push(s);continue}
+   if(s.t==='words'){if(a.some(([l,t,w,h])=>Math.hypot(x-Math.max(l,Math.min(x,l+w)),y-Math.max(t,Math.min(y,t+h)))<=Math.max(R,14)))changed=true;else out.push(s);continue}
    if(s.t==='rect'){const[p,q]=[a[0],a[a.length-1]],dx=x-Math.max(Math.min(p[0],q[0]),Math.min(x,Math.max(p[0],q[0]))),dy=y-Math.max(Math.min(p[1],q[1]),Math.min(y,Math.max(p[1],q[1])));if(Math.hypot(dx,dy)>R)out.push(s);else changed=true;continue}
    const d=[a[0]];for(let i=1;i<a.length;i++){const p=a[i-1],q=a[i],n=Math.max(1,Math.ceil(Math.hypot(q[0]-p[0],q[1]-p[1])/3));for(let k=1;k<=n;k++)d.push([p[0]+(q[0]-p[0])*k/n,p[1]+(q[1]-p[1])*k/n])}
    const keep=d.map(p=>Math.hypot(p[0]-x,p[1]-y)>R+s.w/2);
@@ -975,19 +975,20 @@ function inkSetup(id,hlNow){const page=$('page');if(!page)return;T.doc=id;
   apply([],{});inkPush(()=>apply(ink,h),()=>apply([],{}))};
  const width=()=>(T.tool==='pen'?[1,1.5,3,5,8,12]:[7,10,16,24,32,44])[T.size];
  /* two fingers = zoom: drop whatever the first finger started */
- const abort=()=>{pid=null;scrollY0=null;pts=null;if(before){st.ink[id]=before;before=null}redraw()};
+ const abort=()=>{pid=null;scrollY0=null;pts=null;if(before){if(moved<10){st.ink[id]=before;before=null}else finishErase()}redraw()};
  /* palm rejection: a wide contact is a resting hand, and while a stylus is writing (or just lifted) every touch is */
- let penAt=0;const big=e=>e.pointerType==='touch'&&Math.max(e.width||0,e.height||0)>45;
+ let penAt=0;const big=e=>e.pointerType==='touch'&&Math.max(e.width||0,e.height||0)>(T.tool==='pen'||T.tool==='marker'?45:80);
  const palm=e=>e.pointerType==='touch'&&(big(e)||(pid!==null&&cur==='pen')||Date.now()-penAt<800);
  ['pointermove','pointerup'].forEach(t=>svg.addEventListener(t,e=>{if(e.pointerType==='pen')penAt=Date.now()}));
  svg.addEventListener('pointerdown',e=>{
-  if(e.pointerType==='pen'){penAt=Date.now();if(pid!==null&&cur==='touch')abort();if(!T.pen){T.pen=1;svg.style.touchAction='none';if(T.finger){T.finger=false;toast('Pen detected: your hand will not write');drawBar()}}}
+  if(e.pointerType==='pen'){penAt=Date.now();if(pid!==null&&cur==='touch')abort();if(!T.pen){T.pen=1;svg.style.touchAction='none';if(T.finger){T.finger=false;T.autoF=1;toast('Pen detected: your hand will not write');drawBar()}}}
   if(palm(e)){e.preventDefault();return}
+  if(e.pointerType==='pen'&&(e.buttons&34)&&T.tool!=='erase'){T.prev=T.tool;T.tool='erase'}
   if(e.pointerType==='touch'){if(e.isPrimary)touches.clear();touches.add(e.pointerId);if(touches.size>1){if(cur!=='pen')abort();return}}
   if(pid!==null&&e.pointerType!=='pen')return; /* a stylus takes over from a resting palm */
   if(pid!==null)abort();
   pid=e.pointerId;cur=e.pointerType;svg.setPointerCapture(pid);e.preventDefault();
-  if(e.pointerType==='touch'&&!T.finger){scrollX0=e.clientX;scrollY0=e.clientY;return}
+  if(e.pointerType==='touch'&&!T.finger&&!(T.autoF&&(T.tool==='erase'||T.tool==='hl'))){scrollX0=e.clientX;scrollY0=e.clientY;return}
   scrollY0=null;fold();
   if(T.tool==='erase'){before=copyInk();last=at(e);moved=0;erase(last);return}
   style=cs();if(style.t==='words'){const w=ptWord(page,...at(e));if(!w)return;pts=[w,w];el=shape(style);el.setAttribute('data-live','');el.setAttribute('d',dp(wordRects(page,wordSpan(page,w,w)),style));return}
@@ -998,13 +999,17 @@ function inkSetup(id,hlNow){const page=$('page');if(!page)return;T.doc=id;
   if(big(e)){abort();return} /* the contact grew into a palm */
   if(scrollY0!==null){scrollBy(scrollX0-e.clientX,scrollY0-e.clientY);scrollX0=e.clientX;scrollY0=e.clientY;return}
   const c=e.getCoalescedEvents?e.getCoalescedEvents():[],evs=c.length?c:[e];
-  if(T.tool==='erase'){if(before)evs.forEach(x=>sweep(at(x)));return}
+  if(T.tool==='erase'){if(before)evs.forEach(x=>{sweep(at(x));if(moved>6)unhl(x)});return}
   if(!pts)return;if(style.t==='words'){const w=ptWord(page,...at(e));if(w){pts[1]=w;el.setAttribute('d',dp(wordRects(page,wordSpan(page,...pts)),style))}return}for(const x of evs){const p=at(x),l=pts[pts.length-1];if(Math.hypot(p[0]-l[0],p[1]-l[1])>=1)pts.push(p)}el.setAttribute('d',dp(pts,style))});
+ /* dragging the eraser over a highlighted line removes the highlight */
+ const unhl=e=>{const p=document.elementsFromPoint(e.clientX,e.clientY).find(n=>n.matches&&n.matches('p[data-k]')),k=p&&p.dataset.k,old=k&&(st.hl[id]||{})[k];if(!old)return;
+  const set=c=>{const n={...st.hl[id]};c?n[k]=c:delete n[k];st.hl[id]=n;c?hlNow[k]=c:delete hlNow[k];setHl(p,c);save()};set();inkPush(()=>set(old),()=>set())};
  /* a tap with the eraser on a highlighted line (no ink there) removes the highlight */
  const tapHl=e=>{if(!before||moved>6||before!==null&&(st.ink[id]||[]).length!==before.length||(st.ink[id]||[]).some((s,i)=>s!==before[i]))return;
   const p=document.elementsFromPoint(e.clientX,e.clientY).find(n=>n.matches&&n.matches('p[data-k]')),k=p&&p.dataset.k,h={...st.hl[id]},old=h[k];if(!old)return;
   const set=c=>{const n={...st.hl[id]};c?n[k]=c:delete n[k];st.hl[id]=n;c?hlNow[k]=c:delete hlNow[k];setHl(p,c);save()};set();inkPush(()=>set(old),()=>set())};
  const end=e=>{touches.delete(e.pointerId);if(e.pointerId!==pid)return;
+  if(T.prev){const back=T.prev;setTimeout(()=>{T.tool=back},0);T.prev=null}
   if(e.type==='pointercancel'&&e.pointerType==='touch')return abort();
   pid=null;scrollY0=null;if(T.tool==='erase'&&e.type==='pointerup')tapHl(e);finishErase();if(!pts)return;
   if(style.t==='words'){const n={...style,...wordSpan(page,...pts)};pts=null;el.removeAttribute('data-live');list().push(n);save();inkPush(()=>{st.ink[id]=list().filter(x=>x!==n);save();redraw()},()=>{list().push(n);save();redraw()});redraw();return}
@@ -3192,20 +3197,25 @@ new MutationObserver(soon).observe(document.documentElement,{childList:true,subt
 #tools .whw{width:100%;display:flex;flex-direction:column;align-items:center;gap:8px}#tools .whl{width:150px;height:150px;border-radius:50%;touch-action:none;background:radial-gradient(closest-side,#fff,#fff0),conic-gradient(red,yellow,lime,cyan,blue,magenta,red)}#tools .whp{width:44px;height:16px;border-radius:8px}</style>
 <style>#tools.open{max-height:70vh;overflow-y:auto}</style>
 <style>.sec p.cont::before{visibility:hidden}.sec p.num{padding-left:1.9em;text-indent:-1.6em}.sec p.num.l2{padding-left:2.8em}#out .card{content-visibility:auto;contain-intrinsic-size:auto 280px}.sec p.found{outline:3px solid #ffb300;outline-offset:2px}#out mark{background:rgba(255,214,0,.45);color:inherit;border-radius:3px}.sec .part{display:block;margin:4px 0 0 .4em;padding-left:1.4em;text-indent:-1em}.sec p.sub:not(.nn)::before{content:'■';display:inline;position:static;margin-right:.45em;font-size:.7em;color:var(--head);background:none;width:auto;height:auto}</style>
-<style>.pgtag{float:right;display:inline-flex;align-items:center;gap:6px;margin-left:8px;font:400 12px/1 sans-serif;opacity:.7;white-space:nowrap}.pgtag button{border:0;background:none;color:inherit;font-size:20px;line-height:1;padding:2px 4px;cursor:pointer}.pgtag button.on{color:#e53935;opacity:1}
+<style>#tip{position:fixed;inset:0;z-index:99999;background:#000a;display:flex;align-items:center;justify-content:center;padding:20px}#tip>div{background:#fff;color:#14243a;border-radius:18px;padding:20px;max-width:340px;font:16px/1.7 sans-serif}#tip h3{margin:0 0 8px}#tip button{width:100%;border:0;border-radius:999px;padding:11px;background:#1565c0;color:#fff;font-size:16px}.pgtag{float:right;display:inline-flex;align-items:center;gap:6px;margin-left:8px;font:400 12px/1 sans-serif;opacity:.7;white-space:nowrap}.pgtag button{border:0;background:none;color:inherit;font-size:20px;line-height:1;padding:2px 4px;cursor:pointer}.pgtag button.on{color:#e53935;opacity:1}
 #pgpill{position:fixed;left:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 84px);z-index:20;border:1px solid var(--line);border-radius:999px;padding:6px 12px;background:var(--bg,#fff);color:var(--head);font:600 13px sans-serif;opacity:.88;box-shadow:0 2px 8px #0003}
 #pglist{position:fixed;left:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 122px);z-index:21;max-width:80vw;max-height:45vh;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:8px;background:var(--bg,#fff)}#pglist button{display:block;width:100%;text-align:left;border:0;background:none;color:var(--head);padding:8px;font-size:14px}</style>
 <script>
+/* first-open instructions, shown once */
+(()=>{try{if(localStorage.getItem('obg_tip'))return}catch(e){return}
+ const d=document.createElement('div');d.id='tip';d.dir='rtl';d.setAttribute('role','dialog');d.innerHTML='<div><h3>كيف تستخدم التطبيق</h3><p>♡ اضغط القلب جنب أي صفحة عشان تحفظها، وتلقاها في زر Liked pages.</p><p>عداد الصفحة تحت: اضغطه عشان تمشي لأي رقم.</p><p>زر القلم: للتظليل والكتابة والممحاة.</p><button>فهمت</button></div>';
+ d.querySelector('button').onclick=()=>{try{localStorage.setItem('obg_tip','1')}catch(e){}d.remove()};document.body.append(d)})();
+/* tapping elsewhere closes the page list */
+addEventListener('pointerdown',e=>{if(!e.target.closest('#pglist,#pgpill,.pgopen'))document.getElementById('pglist')?.remove()},true);
 /* light page numbers and hearts on every text page in the library */
 (()=>{let units=[],nums=[],doc='',total=0,pill,list;
  const liked=()=>st.pl||(st.pl={});
  const drop=()=>{pill?.remove();list?.remove();pill=list=null};
  const here=()=>{let k=0;units.forEach((u,i)=>{if(u.getBoundingClientRect().top<innerHeight*.4)k=i});return k};
  const show=()=>{if(!pill||!units.length)return;const n=nums[here()],c=Object.keys((liked()[doc]||{}).p||{}).length;const lb=m.querySelector('.pgopen');if(lb)lb.textContent=`♥ Liked pages (${c})`;pill.textContent=`صفحة \u2066${n} / ${total}\u2069`+(c?`  ♥ ${c}`:'')};
- const menu=()=>{if(list){list.remove();list=null;return}list=document.createElement('div');list.id='pglist';
+ const menu=()=>{if(list&&list.isConnected){list.remove();list=null;return}list=document.createElement('div');list.id='pglist';
   const p=(liked()[doc]||{}).p||{};const add=(t,fn)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{list.remove();list=null;fn&&fn()};list.append(b)};
   units.forEach((u,i)=>{if(p[nums[i]])add(`♥ صفحة ${nums[i]} · ${p[nums[i]]}`,()=>u.scrollIntoView({behavior:'smooth'}))});
-  if(!list.children.length)add('اضغطي القلب جنب أي صفحة عشان تحفظيها هنا');
   const j=document.createElement('input');j.type='number';j.min=1;j.max=total;j.placeholder='امشي لصفحة رقم…';j.style.cssText='width:100%;padding:8px';j.onchange=()=>{const i=nums.indexOf(+j.value);if(i>=0){units[i].scrollIntoView();list.remove();list=null}};list.append(j);document.body.append(list)};
  const saved=()=>{const box=document.createElement('div');box.className='pgsaved';const all=Object.values(liked()).filter(d=>Object.keys(d.p).length);if(!all.length)return;
   box.innerHTML='<h2>♥ Liked pages</h2>';all.forEach(d=>Object.entries(d.p).forEach(([n,t])=>{const b=document.createElement('button');b.className='card';b.textContent=`${d.t} · صفحة ${n} · ${t}`;b.onclick=()=>{go(d.v,d.a);setTimeout(()=>units[nums.indexOf(+n)]?.scrollIntoView(),900)};box.append(b)}));m.append(box)};
