@@ -3192,5 +3192,45 @@ new MutationObserver(soon).observe(document.documentElement,{childList:true,subt
 #tools .whw{width:100%;display:flex;flex-direction:column;align-items:center;gap:8px}#tools .whl{width:150px;height:150px;border-radius:50%;touch-action:none;background:radial-gradient(closest-side,#fff,#fff0),conic-gradient(red,yellow,lime,cyan,blue,magenta,red)}#tools .whp{width:44px;height:16px;border-radius:8px}</style>
 <style>#tools.open{max-height:70vh;overflow-y:auto}</style>
 <style>.sec p.cont::before{visibility:hidden}.sec p.num{padding-left:1.9em;text-indent:-1.6em}.sec p.num.l2{padding-left:2.8em}#out .card{content-visibility:auto;contain-intrinsic-size:auto 280px}.sec p.found{outline:3px solid #ffb300;outline-offset:2px}#out mark{background:rgba(255,214,0,.45);color:inherit;border-radius:3px}.sec .part{display:block;margin:4px 0 0 .4em;padding-left:1.4em;text-indent:-1em}.sec p.sub:not(.nn)::before{content:'■';display:inline;position:static;margin-right:.45em;font-size:.7em;color:var(--head);background:none;width:auto;height:auto}</style>
+<style>.pgtag{float:right;display:inline-flex;align-items:center;gap:6px;margin-left:8px;font:400 12px/1 sans-serif;opacity:.7;white-space:nowrap}.pgtag button{border:0;background:none;color:inherit;font-size:20px;line-height:1;padding:2px 4px;cursor:pointer}.pgtag button.on{color:#e53935;opacity:1}
+#pgpill{position:fixed;left:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 84px);z-index:20;border:1px solid var(--line);border-radius:999px;padding:6px 12px;background:var(--bg,#fff);color:var(--head);font:600 13px sans-serif;opacity:.88;box-shadow:0 2px 8px #0003}
+#pglist{position:fixed;left:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 122px);z-index:21;max-width:80vw;max-height:45vh;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:8px;background:var(--bg,#fff)}#pglist button{display:block;width:100%;text-align:left;border:0;background:none;color:var(--head);padding:8px;font-size:14px}</style>
+<script>
+/* light page numbers and hearts on every text page in the library */
+(()=>{let units=[],nums=[],doc='',total=0,pill,list;
+ const liked=()=>st.pl||(st.pl={});
+ const drop=()=>{pill?.remove();list?.remove();pill=list=null};
+ const here=()=>{let k=0;units.forEach((u,i)=>{if(u.getBoundingClientRect().top<innerHeight*.4)k=i});return k};
+ const show=()=>{if(!pill||!units.length)return;const n=nums[here()],c=Object.keys((liked()[doc]||{}).p||{}).length;const lb=m.querySelector('.pgopen');if(lb)lb.textContent=`♥ Liked pages (${c})`;pill.textContent=`صفحة \u2066${n} / ${total}\u2069`+(c?`  ♥ ${c}`:'')};
+ const menu=()=>{if(list){list.remove();list=null;return}list=document.createElement('div');list.id='pglist';
+  const p=(liked()[doc]||{}).p||{};const add=(t,fn)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{list.remove();list=null;fn&&fn()};list.append(b)};
+  units.forEach((u,i)=>{if(p[nums[i]])add(`♥ صفحة ${nums[i]} · ${p[nums[i]]}`,()=>u.scrollIntoView({behavior:'smooth'}))});
+  if(!list.children.length)add('اضغطي القلب جنب أي صفحة عشان تحفظيها هنا');
+  const j=document.createElement('input');j.type='number';j.min=1;j.max=total;j.placeholder='امشي لصفحة رقم…';j.style.cssText='width:100%;padding:8px';j.onchange=()=>{const i=nums.indexOf(+j.value);if(i>=0){units[i].scrollIntoView();list.remove();list=null}};list.append(j);document.body.append(list)};
+ const saved=()=>{const box=document.createElement('div');box.className='pgsaved';const all=Object.values(liked()).filter(d=>Object.keys(d.p).length);if(!all.length)return;
+  box.innerHTML='<h2>♥ Liked pages</h2>';all.forEach(d=>Object.entries(d.p).forEach(([n,t])=>{const b=document.createElement('button');b.className='card';b.textContent=`${d.t} · صفحة ${n} · ${t}`;b.onclick=()=>{go(d.v,d.a);setTimeout(()=>units[nums.indexOf(+n)]?.scrollIntoView(),900)};box.append(b)}));m.append(box)};
+ function scan(){if(typeof cur==='undefined'||!cur)return;const v=cur[0];
+  if(v==='bm'){drop();units=[];if(!m.querySelector('.pgsaved'))saved();return}
+  if(v!=='read'&&v!=='file'){drop();units=[];return}
+  let u=[...m.querySelectorAll('.sec')];if(!u.length)u=[...m.querySelectorAll('h3')];
+  if(!u.length){drop();units=[];return}
+  if(u.every(x=>x.querySelector('.pgtag'))&&pill)return;
+  const a=cur[1]||{},key=!!m.querySelector('.seg button.on')?.textContent.startsWith('Key');
+  const nd=v+':'+a.id+(v==='file'&&key?':key':'');if(nd!==doc){list?.remove();list=null}doc=nd;units=u;
+  nums=u.map((x,i)=>v==='read'&&/^s\d+$/.test(x.id)?+x.id.slice(1)+1:i+1);
+  total=v==='read'&&BY[a.id]?BY[a.id].s.length:u.length;
+  const name=document.querySelector('#ttl').textContent;
+  u.forEach((x,i)=>{if(x.querySelector('.pgtag'))return;const h=x.matches('h3')?x:x.querySelector('h2,h3,h4')||x,label=h.textContent.trim().slice(0,50),n=nums[i],d=doc;
+   const t=document.createElement('span');t.className='pgtag';t.textContent=n+' / '+total;const b=document.createElement('button');
+   const paintH=()=>{const on=!!liked()[d]?.p[n];b.textContent=on?'♥':'♡';b.classList.toggle('on',on);b.setAttribute('aria-label','Like page '+n)};
+   b.onclick=e=>{e.stopPropagation();const r=liked()[d]||(liked()[d]={t:name,v,a:{id:a.id,tab:key?'key':v==='file'?'full':a.tab},p:{}});r.p[n]?delete r.p[n]:r.p[n]=label;save();paintH();show()};
+   paintH();t.append(b);h.prepend(t)});
+  if(!pill){pill=document.createElement('button');pill.id='pgpill';pill.dir='rtl';pill.onclick=menu;document.body.append(pill)}
+  if(!m.querySelector('.pgopen')){const lb=document.createElement('button');lb.className='btn pgopen';lb.onclick=menu;
+   const row=m.querySelector('.acts');if(row&&row.compareDocumentPosition(u[0])&4)row.append(lb);else{const d=document.createElement('div');d.className='acts';d.append(lb);(m.querySelector('#page')||u[0]).before(d)}}
+  show()}
+ let w;new MutationObserver(()=>{clearTimeout(w);w=setTimeout(scan,120)}).observe(m,{childList:true,subtree:true});
+ addEventListener('scroll',show,{passive:true,capture:true});})();
+</script>
 </body>
 </html>
