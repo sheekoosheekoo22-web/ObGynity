@@ -469,7 +469,7 @@ let SK='obg2';
 const BLANK=()=>({a:0,c:0,done:{},bm:{},notes:{},know:{},kb:{},cases:{},days:{},plan:{date:'',goal:20},hl:{},ink:{},pos:{},last:null,qs:{},log:[],theme:null});
 let st=BLANK();
 try{Object.assign(st,JSON.parse(localStorage.getItem(SK))||{})}catch(e){}
-const save=()=>{st._t=Date.now();try{localStorage.setItem(SK,JSON.stringify(st))}catch(e){}typeof syncSoon=='function'&&syncSoon()};
+const save=()=>{st._t=Date.now();try{localStorage.setItem(SK,JSON.stringify(st));save.warned=0}catch(e){if(!save.warned){save.warned=1;typeof toast=='function'&&toast('Could not save: device storage is full or blocked')}}typeof syncSoon=='function'&&syncSoon()};
 let toastT;const toast=t=>{$('toast').textContent=t;$('toast').classList.add('s');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('s'),2200)};
 const theme=()=>{const d=st.theme?st.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.dataset.theme=d?'dark':'light';document.querySelector('meta[name=theme-color]').content=d?'#0c1522':'#ffffff'};
 
@@ -1126,7 +1126,8 @@ function inkSetup(id,hlNow){const page=$('page');if(!page)return;T.doc=id;
    else if(isNib(s)){e.setAttribute('fill',s.c);e.setAttribute('stroke-width','1.5');e.setAttribute('stroke-linejoin','round')}
    else{e.setAttribute('stroke-width',s.w);if(s.t==='marker'&&s.sh==='s'){e.setAttribute('stroke-linecap','square');e.setAttribute('stroke-linejoin','miter')}if(s.t==='pen'&&dash(s))e.setAttribute('stroke-dasharray',dash(s))}
    if(s.t==='pen'&&s.ls==='p'){e.setAttribute('stroke-width',s.w*.7);e.setAttribute('opacity',.6)}if(s.t==='marker')e.setAttribute('opacity',s.o||.38);svg.appendChild(e);return e};
- const redraw=()=>{const keep=svg.querySelector('[data-live]');svg.textContent='';(st.ink[id]||[]).forEach(s=>{const pts=abs(s);if(pts){const v=s.fs&&s.w?{...s,w:s.w*curFs()/s.fs}:s;shape(v).setAttribute('d',dp(pts,v))}});if(keep)svg.appendChild(keep);stkDraw(id,page);drawSel()};T.sel=[];T.redraw=redraw;
+ const nodes=new WeakMap();let geo=new WeakMap();
+ const redraw=()=>{const keep=svg.querySelector('[data-live]');svg.textContent='';(st.ink[id]||[]).forEach(s=>{const pts=abs(s);if(pts){const v=s.fs&&s.w?{...s,w:s.w*curFs()/s.fs}:s;const e=shape(v);e.setAttribute('d',dp(pts,v));nodes.set(s,e)}});if(keep)svg.appendChild(keep);stkDraw(id,page);drawSel()};T.sel=[];T.redraw=redraw;
  lines().forEach(p=>{const c=hlNow&&hlNow[p.dataset.k];if(c)setHl(p,c);const x=((st.tx||{})[id]||{})[p.dataset.k];if(x)txPaint(p,x)});
  page.addEventListener('click',e=>{if(T.tool!=='note'||e.target.closest('.stk,.stked,.lnote,.nedit'))return;const r=page.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let a=lines()[0];for(const p of lines()){if(p.offsetTop<=y)a=p;else break}if(!a)return;fold();stkEdit(id,page,{b:a.dataset.k,x:x/page.clientWidth,y:y-a.offsetTop,c:T.color.note,s:T.ns,t:''},true)});
  ro&&ro.disconnect();ro=new ResizeObserver(redraw);ro.observe(page);redraw();
@@ -1138,18 +1139,22 @@ function inkSetup(id,hlNow){const page=$('page');if(!page)return;T.doc=id;
  const copyInk=()=>(st.ink[id]||[]).slice();
  const dot=()=>{let c=svg.querySelector('circle');if(!c){c=document.createElementNS(NS,'circle');c.setAttribute('class','rubber');svg.appendChild(c)}return c};
  /* part mode cuts only what the circle touches; stroke mode removes the whole line */
- const erase=([x,y])=>{const R=RUB[T.rub],W=page.clientWidth,out=[];let changed=false;
-  for(const s of st.ink[id]||[]){const a=abs(s);if(!a){out.push(s);continue}
-   if(s.t==='words'){if(a.some(([l,t,w,h])=>Math.hypot(x-Math.max(l,Math.min(x,l+w)),y-Math.max(t,Math.min(y,t+h)))<=Math.max(R,14)))changed=true;else out.push(s);continue}
-   if(s.t==='rect'){const[p,q]=[a[0],a[a.length-1]],dx=x-Math.max(Math.min(p[0],q[0]),Math.min(x,Math.max(p[0],q[0]))),dy=y-Math.max(Math.min(p[1],q[1]),Math.min(y,Math.max(p[1],q[1])));if(Math.hypot(dx,dy)>R)out.push(s);else changed=true;continue}
-   const d=[a[0]];for(let i=1;i<a.length;i++){const p=a[i-1],q=a[i],n=Math.max(1,Math.ceil(Math.hypot(q[0]-p[0],q[1]-p[1])/3));for(let k=1;k<=n;k++)d.push([p[0]+(q[0]-p[0])*k/n,p[1]+(q[1]-p[1])*k/n])}
+ const erase=([x,y])=>{const R=RUB[T.rub],W=page.clientWidth,out=[],swap=[];let changed=false;
+  for(const s of st.ink[id]||[]){let g=geo.get(s);if(!g){g={a:abs(s)};geo.set(s,g)}const a=g.a;if(!a){out.push(s);continue}
+   if(s.t==='words'){if(a.some(([l,t,w,h])=>Math.hypot(x-Math.max(l,Math.min(x,l+w)),y-Math.max(t,Math.min(y,t+h)))<=Math.max(R,14))){changed=true;swap.push([s,[]])}else out.push(s);continue}
+   if(s.t==='rect'){const[p,q]=[a[0],a[a.length-1]],dx=x-Math.max(Math.min(p[0],q[0]),Math.min(x,Math.max(p[0],q[0]))),dy=y-Math.max(Math.min(p[1],q[1]),Math.min(y,Math.max(p[1],q[1])));if(Math.hypot(dx,dy)>R)out.push(s);else{changed=true;swap.push([s,[]])}continue}
+   if(!g.d){const d=g.d=[a[0]];for(let i=1;i<a.length;i++){const p=a[i-1],q=a[i],n=Math.max(1,Math.ceil(Math.hypot(q[0]-p[0],q[1]-p[1])/3));for(let k=1;k<=n;k++)d.push([p[0]+(q[0]-p[0])*k/n,p[1]+(q[1]-p[1])*k/n])}
+    let l=1/0,t=1/0,r=-1/0,b=-1/0;for(const[px,py]of d){l=Math.min(l,px);r=Math.max(r,px);t=Math.min(t,py);b=Math.max(b,py)}g.bb=[l,t,r,b]}
+   const d=g.d,[bl,bt,br,bb]=g.bb,m=R+s.w/2;if(x<bl-m||x>br+m||y<bt-m||y>bb+m){out.push(s);continue}
    const keep=d.map(p=>Math.hypot(p[0]-x,p[1]-y)>R+s.w/2);
    if(keep.every(Boolean)){out.push(s);continue}
-   changed=true;if(!T.part)continue;
+   changed=true;if(!T.part){swap.push([s,[]]);continue}
+   const from=out.length;
    const top=page.querySelector(`p[data-k="${s.b}"]`).offsetTop,o=s.fs&&wordAt(page,s.b,s.i),z=s.fs?curFs()/s.fs:1;let run=[];
    const flush=()=>{if(run.length>1)out.push({...s,p:run.map(([px,py])=>o?[+((px-o[0])/z).toFixed(1),+((py-o[1])/z).toFixed(1)]:[+(px/W).toFixed(4),+(py-top).toFixed(1)])});run=[]};
-   d.forEach((p,i)=>keep[i]?run.push(p):flush());flush()}
-  if(changed){st.ink[id]=out;redraw()}
+   d.forEach((p,i)=>keep[i]?run.push(p):flush());flush();swap.push([s,out.slice(from)])}
+  /* only the touched strokes are replaced on screen; the rest of the page is left alone */
+  if(changed){st.ink[id]=out;for(const[s,parts]of swap){const old=nodes.get(s);for(const n of parts){const v=n.fs&&n.w?{...n,w:n.w*curFs()/n.fs}:n,e=shape(v);e.setAttribute('d',dp(abs(n),v));nodes.set(n,e);if(old&&old.parentNode===svg)svg.insertBefore(e,old)}old&&old.remove()}}
   const c=dot();c.setAttribute('cx',x);c.setAttribute('cy',y);c.setAttribute('r',R)};
  let before=null;
  const finishErase=()=>{svg.querySelector('circle')?.remove();if(!before)return;const old=before,now=st.ink[id]||[];before=null;
@@ -1230,7 +1235,7 @@ function inkSetup(id,hlNow){const page=$('page');if(!page)return;T.doc=id;
   if(T.tool==='sel'){scrollX0=e.clientX;scrollY0=e.clientY;selDown(e,at(e));return}
   if(e.pointerType==='touch'&&!T.finger&&!(T.autoF&&(T.tool==='erase'||T.tool==='hl'))){scrollX0=e.clientX;scrollY0=e.clientY;return}
   scrollY0=null;fold();
-  if(T.tool==='erase'){before=copyInk();last=at(e);moved=0;erase(last);return}
+  if(T.tool==='erase'){geo=new WeakMap();before=copyInk();last=at(e);moved=0;erase(last);return}
   style=cs();if(style.t==='words'){const w=ptWord(page,...at(e));if(!w)return;pts=[w,w];el=shape(style);el.setAttribute('data-live','');el.setAttribute('d',dp(wordRects(page,wordSpan(page,w,w)),style));return}
   pts=[at(e)];el=shape(style);el.setAttribute('data-live','');el.setAttribute('d',dp(pts,style));snap=null;holdStart(pts[0])});
  /* sweep between samples so a fast eraser leaves no gaps */
