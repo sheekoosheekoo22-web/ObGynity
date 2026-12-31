@@ -1,5 +1,5 @@
-// ObGynity offline: the page comes from the network first, the saved copy when offline or slow. Pictures (images-N.js) are downloaded once.
-const C='obgynity-v22',IMG='obgynity-img';
+// ObGynity offline: opens from the saved copy, then updates in the background. Pictures (images-N.js) are downloaded once.
+const C='obgynity-v26',IMG='obgynity-img';
 const FILES=['./','index.html','manifest.json','icon-192.png','icon-512.png','icon-maskable-512.png','apple-touch-icon.png','favicon-48.png',
  'Lexend-var.woff2','Tajawal-400.woff2','Tajawal-500.woff2','Tajawal-700.woff2','AmiriQuran.woff2'];
 const PICS=['images-1.js'];
@@ -13,13 +13,8 @@ self.addEventListener('fetch',e=>{
  e.respondWith((async()=>{
   const c=await caches.open(name),hit=await c.match(r,{ignoreSearch:true});
   if(hit&&fixed)return hit;
-  const net=fetch(r,fixed?undefined:{cache:'no-cache'});
-  const save=net.then(x=>x.ok?c.put(r,x.clone()):0).catch(()=>{});
-  e.waitUntil(save);
-  const old=hit||(r.mode==='navigate'&&await c.match('index.html'));
-  if(!old)return net;
-  // newest first; if there is no answer within 4 seconds, open the saved copy
-  const slow=new Promise(ok=>setTimeout(ok,4000,old));
-  return Promise.race([net.then(x=>x.ok?x:old,()=>old),slow]);
+  const net=fetch(r,fixed?undefined:{cache:'no-cache'}).then(async x=>{if(x.ok)await c.put(r,x.clone()).catch(()=>{});return x});
+  if(hit){e.waitUntil(net.catch(()=>{}));return hit}
+  return net.catch(async err=>{const h=r.mode==='navigate'&&await c.match('index.html');if(h)return h;throw err});
  })());
 });
