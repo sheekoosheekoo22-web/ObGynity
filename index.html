@@ -2,6 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>/* scroll is not a tap */
+(()=>{let x=0,y=0,down=false,bad=false,end=0,sc=0;const o={capture:true,passive:true};
+addEventListener('scroll',()=>{sc=Date.now();if(down)bad=true},o);
+addEventListener('touchstart',e=>{const t=e.touches[0];down=true;if(e.touches.length>1){bad=true;return}x=t.clientX;y=t.clientY;bad=Date.now()-sc<120},o);
+addEventListener('touchmove',e=>{const t=e.touches[0];if(Math.hypot(t.clientX-x,t.clientY-y)>10)bad=true},o);
+['touchend','touchcancel'].forEach(n=>addEventListener(n,e=>{if(!e.touches.length){down=false;end=Date.now()}},o));
+addEventListener('click',e=>{if(bad&&e.isTrusted&&e.detail&&Date.now()-end<700){e.preventDefault();e.stopImmediatePropagation()}},true);
+window.scrollTap=()=>bad})();
+</script>
+
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <link rel="manifest" href="manifest.json">
@@ -1266,8 +1276,8 @@ function inkSetup(id,hlNow){const page=$('page');if(!page)return;T.doc=id;
  const end=e=>{touches.delete(e.pointerId);if(e.pointerId!==pid)return;
   if(T.prev){const back=T.prev;setTimeout(()=>{T.tool=back},0);T.prev=null}
   if(e.type==='pointercancel'&&e.pointerType==='touch')return abort();
-  if(sg){pid=null;selEnd(e.type==='pointercancel');return}
-  holdStop();pid=null;scrollY0=null;if(T.tool==='erase'&&e.type==='pointerup')tapHl(e);finishErase();if(!pts)return;
+  if(sg){pid=null;selEnd(e.type==='pointercancel'||(e.pointerType==='touch'&&window.scrollTap()));return}
+  holdStop();pid=null;scrollY0=null;if(T.tool==='erase'&&e.type==='pointerup'&&!(e.pointerType==='touch'&&window.scrollTap()))tapHl(e);finishErase();if(!pts)return;
   if(style.t==='words'){const n={...style,...wordSpan(page,...pts)};pts=null;el.removeAttribute('data-live');const old=copyInk(),now=[...old.filter(x=>!(x.t==='words'&&x.b===n.b&&x.i===n.i&&x.b2===n.b2&&x.j===n.j)),n];st.ink[id]=now.slice();save();inkPush(()=>{st.ink[id]=old.slice();save();redraw()},()=>{st.ink[id]=now.slice();save();redraw()});redraw();return}
   const first=pts[0],all=lines();let anchor=all[0];for(const p of all){if(p.offsetTop<=first[1])anchor=p;else break}
   let done=pts;pts=null;el.removeAttribute('data-live');
