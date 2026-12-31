@@ -1,5 +1,5 @@
 // ObGynity offline: opens from the saved copy, then updates in the background. Pictures (images-N.js) are downloaded once.
-const C='obgynity-v47',IMG='obgynity-img';
+const C='obgynity-v50',IMG='obgynity-img';
 const FILES=['manifest.json','icon-192.png','icon-512.png','icon-maskable-512.png','apple-touch-icon.png','favicon-48.png',
  'Lexend-var.woff2','Tajawal-400.woff2','Tajawal-500.woff2','Tajawal-700.woff2','AmiriQuran.woff2'];
 const PICS=['images-1.js'];
@@ -7,7 +7,13 @@ const add=async(name,list)=>{const c=await caches.open(name);await Promise.all(l
 /* the app page is kept under both of its addresses, downloaded once */
 const putPage=async(c,x)=>{await c.put('./',x.clone());await c.put('index.html',x)};
 /* the new version counts as installed only when its page is fully saved; until then the old one stays */
-const addPage=async()=>{const c=await caches.open(C);if(await c.match('index.html'))return;const x=await fetch('index.html',{cache:'no-cache'});if(!x.ok)throw new Error('page '+x.status);await putPage(c,x)};
+const tell=async p=>(await clients.matchAll({includeUncontrolled:true,type:'window'})).forEach(w=>w.postMessage({type:'dl',p}));
+/* download while reporting how far it is; the size of the saved previous page is the estimate */
+const counted=async x=>{const old=await caches.match('index.html'),total=old?(await old.blob()).size:0;
+ if(!total||!x.body)return x;const rd=x.body.getReader(),parts=[];let got=0,last=0;
+ for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;const p=Math.min(.97,got/total);if(p-last>.02){last=p;tell(p)}}
+ tell(1);return new Response(new Blob(parts),{status:x.status,headers:x.headers})};
+const addPage=async()=>{const c=await caches.open(C);if(await c.match('index.html'))return;const x=await fetch('index.html',{cache:'no-cache'});if(!x.ok)throw new Error('page '+x.status);await putPage(c,await counted(x))};
 /* fonts never change: copy them from the previous version instead of downloading again */
 const reuse=async()=>{const c=await caches.open(C);for(const f of FILES.filter(f=>f.endsWith('.woff2'))){const old=await caches.match(f);if(old&&!await c.match(f))await c.put(f,old)}};
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(reuse().then(()=>Promise.all([addPage(),add(C,FILES),add(IMG,PICS)])))});
