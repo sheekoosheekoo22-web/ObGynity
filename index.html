@@ -3741,13 +3741,20 @@ new MutationObserver(deco).observe(document.body,{childList:true,subtree:true});
 const kind=()=>el.classList.contains('open')?'o':'m';
 const set=(x,y)=>{const w=el.offsetWidth,h=el.offsetHeight,X=Math.max(4,Math.min(x,document.documentElement.clientWidth-w-4)),Y=Math.max(4,Math.min(y,innerHeight-h-4));
  el.style.cssText+=`;left:${X}px;top:${Y}px;right:auto;bottom:auto;margin:0;width:${w}px`;return[X,Y]};
-const place=()=>{['left','top','right','bottom','margin','width'].forEach(p=>el.style.removeProperty(p));const p=(st.tp||{})[kind()];if(p&&el.offsetWidth)set(p[0]*document.documentElement.clientWidth,p[1]*innerHeight)};
+/* one saved spot for both sizes: [side x, from left?, edge y, from top?] as screen fractions */
+const spot=()=>{if(st.ta)return st.ta;const p=st.tp&&(st.tp.m||st.tp.o);return p?[p[0],1,p[1],1]:null};
+const place=()=>{['left','top','right','bottom','margin','width'].forEach(p=>el.style.removeProperty(p));const p=spot();if(!p||!el.offsetWidth)return;
+ const W=document.documentElement.clientWidth,H=innerHeight,w=el.offsetWidth,h=el.offsetHeight;
+ set(w>W-40?(W-w)/2:p[0]===null?W-w-14:p[0]*W-(p[1]?0:w),p[2]*H-(p[3]?0:h))};
+const keepSpot=d=>{const W=document.documentElement.clientWidth,H=innerHeight,w=el.offsetWidth,h=el.offsetHeight,[X,Y]=d.p,old=spot(),
+ left=X+w/2<W/2,top=Y+h/2<H/2,side=Math.abs(X-d.x0)>20||kind()==='m';
+ st.ta=[side?(left?X:X+w)/W:old?old[0]:null,side?+left:old?old[1]:0,(top?Y:Y+h)/H,+top];save()};
 new MutationObserver(()=>{if(!drag)place()}).observe(el,{childList:true});addEventListener('resize',place);
 const stop=()=>{clearTimeout(timer);start=null};
 el.addEventListener('pointerdown',e=>{if(e.target.closest('input,.whl'))return;stop();start={x:e.clientX,y:e.clientY};
- timer=setTimeout(()=>{if(!start)return;const r=el.getBoundingClientRect();drag={dx:start.x-r.left,dy:start.y-r.top,id:e.pointerId,p:null};el.classList.add('lift');try{el.setPointerCapture(drag.id)}catch(x){}navigator.vibrate?.(25)},450)});
+ timer=setTimeout(()=>{if(!start)return;const r=el.getBoundingClientRect();drag={x0:el.offsetLeft,dx:start.x-r.left,dy:start.y-r.top,id:e.pointerId,p:null};el.classList.add('lift');try{el.setPointerCapture(drag.id)}catch(x){}navigator.vibrate?.(25)},450)});
 el.addEventListener('pointermove',e=>{if(drag){drag.p=set(e.clientX-drag.dx,e.clientY-drag.dy)}else if(start&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>8)stop()});
-['pointerup','pointercancel'].forEach(n=>el.addEventListener(n,()=>{stop();if(!drag)return;if(drag.p){st.tp=st.tp||{};st.tp[kind()]=[drag.p[0]/document.documentElement.clientWidth,drag.p[1]/innerHeight];save()}drag=null;el.classList.remove('lift');eat=Date.now()}));
+['pointerup','pointercancel'].forEach(n=>el.addEventListener(n,()=>{stop();if(!drag)return;if(drag.p)keepSpot(drag);drag=null;el.classList.remove('lift');eat=Date.now()}));
 el.addEventListener('click',e=>{if(Date.now()-eat<400){e.stopImmediatePropagation();e.preventDefault()}},true);
 el.addEventListener('contextmenu',e=>e.preventDefault());place()})();
 /* small one-time pointers: shown beside the thing they explain, gone for good after the button */
