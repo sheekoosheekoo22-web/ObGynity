@@ -1,7 +1,7 @@
 // ObGynity offline: opens from the saved copy, then updates in the background. Pictures (images-N.js) are downloaded once.
 const C='obgynity-v58',IMG='obgynity-img';
 const FILES=['manifest.json','icon-192.png','icon-512.png','icon-maskable-512.png','apple-touch-icon.png','favicon-48.png',
- 'Lexend-var.woff2','Tajawal-400.woff2','Tajawal-500.woff2','Tajawal-700.woff2','AmiriQuran.woff2'];
+ 'Lexend-var.woff2','Tajawal-400.woff2','Tajawal-500.woff2','Tajawal-700.woff2','AmiriQuran.woff2','ospe-talab.js'];
 const PICS=['images-1.js'];
 const add=async(name,list)=>{const c=await caches.open(name);await Promise.all(list.map(async f=>{if(!await c.match(f))await c.add(new Request(f,{cache:'reload'})).catch(()=>{})}))};
 /* the app page is kept under both of its addresses, downloaded once */
