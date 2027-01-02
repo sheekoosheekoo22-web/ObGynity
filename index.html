@@ -1165,11 +1165,11 @@ function nwLoad(){if(NW)return;try{NW=JSON.parse(localStorage.getItem('obg_new')
  if(!NW.dto){const l=ALL.map(a=>String(a.id)).filter(i=>i.startsWith('DT:O')),at=NW.at||(NW.at={}),now=Date.now();l.forEach(i=>{if(!NW.known.includes(i))NW.known.push(i);if(!NW.fresh.includes(i))NW.fresh.push(i);at[i]=now});if(NW.op)l.forEach(i=>delete NW.op[i]);NW.dto=1;nwSave()}
  nwSync()}
 function nwSync(){const k=new Set(NW.known),add=nwIds().filter(i=>!k.has(i));if(!add.length)return;NW.known.push(...add);const nu=NW.cloud?add:add.filter(i=>!i.startsWith('f:')),at=NW.at||(NW.at={}),now=Date.now();NW.fresh.push(...nu);nu.forEach(i=>at[i]=now);nwSave()}
-function nwSeen(id){nwLoad();if(id.startsWith('f:')){const r=stAll().find(x=>'f:'+x.id===id);if(r)id=nk(r)}const i=NW.fresh.indexOf(id);if(i>-1){NW.fresh.splice(i,1);if(NW.at)delete NW.at[id];nwSave()}}
+function nwSeen(id){nwLoad();if(id.startsWith('f:')){const r=stAll().find(x=>'f:'+x.id===id);if(r)id=nk(r)}if(!(st.seen||(st.seen={}))[id]){st.seen[id]=1;save()}const i=NW.fresh.indexOf(id);if(i>-1){NW.fresh.splice(i,1);if(NW.at)delete NW.at[id];nwSave()}}
 const NDOT='<i class="ndot" role="img" aria-label="New inside"></i>';
 /* New goes as soon as the item is opened, or 24 hours after it first appeared unopened */
-function freshSet(){nwLoad();const now=Date.now(),at=NW.at||(NW.at={}),op=NW.op||{};let ch=!!NW.op;
-NW.fresh=NW.fresh.filter(i=>{if(!at[i]&&!op[i]){at[i]=now;ch=true}if(op[i]||now-at[i]>=864e5){delete at[i];ch=true;return false}return true});delete NW.op;if(ch)nwSave();return new Set(NW.fresh)}
+function freshSet(){nwLoad();const now=Date.now(),at=NW.at||(NW.at={}),op=NW.op||{},S=st.seen||(st.seen={});let ch=!!NW.op,sc=false;
+NW.fresh=NW.fresh.filter(i=>{if(!at[i]&&!op[i]){at[i]=now;ch=true}if(S[i]||op[i]||now-at[i]>=864e5){if(!S[i]){S[i]=1;sc=true}delete at[i];ch=true;return false}return true});delete NW.op;if(ch)nwSave();if(sc)save();return new Set(NW.fresh)}
 const newA=(F,l)=>l.some(a=>F.has(String(a.id))),newF=(F,l)=>l.some(r=>F.has(nk(r)));
 const srcNew=(F,id)=>newA(F,ALL.filter(a=>DOCS[a.di].src===id))||newF(F,matOf(id));
 /* badge: "New" on the new item itself, a red dot on whatever contains it */
@@ -3175,7 +3175,7 @@ V.prog=()=>{title('My Progress');const acc=st.a?Math.round(st.c/st.a*100):0;
   <h2>Weak topics</h2>${weak.length?weak.map(x=>row(x.t.name,`${Math.round(x.c/x.n*100)}% correct`,()=>run(qFor(x.t.l.map(a=>a.id)),'study',x.t.name))).join(''):'<p class="mut">A topic shows here after at least 3 answers with under 70% correct.</p>'}
  <h2>Topic completion</h2>${TP.filter(t=>t.l.length).map(t=>`<div class="card"><b>${t.name}</b> <span class="mut">${doneOf(t.l)}/${t.l.length}</span><div class="prog"><i style="width:${doneOf(t.l)/t.l.length*100}%"></i></div></div>`).join('')}
  <h2>Practice history</h2>${st.log.length?st.log.slice(0,10).map(l=>`<div class="row"><b>${esc(l.label)}</b><small>${l.c}/${l.n} · ${l.mode} · ${new Date(l.d).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</small></div>`).join(''):'<p class="mut">Finished practice sets appear here.</p>'}
- <div class="acts"><button class="btn" ${on(el=>{if(!el.dataset.c){el.dataset.c=1;el.textContent='Tap again to reset question stats and mistakes';return}st.qs={};st.a=0;st.c=0;Object.keys(st.know||{}).forEach(k=>{if(k[0]==='q')delete st.know[k]});Object.keys(st.kb||{}).forEach(k=>{if(k[0]==='q')delete st.kb[k]});save();swap('prog',{});toast('Question stats and mistakes reset')})}>Reset question stats</button><button class="btn" ${on(el=>{if(!el.dataset.c){el.dataset.c=1;el.textContent='Tap again to erase progress, bookmarks and highlights';return}const t=st.theme;st=BLANK();st.theme=t;save();swap('prog',{});toast('Progress reset')})}>Reset progress</button></div>`)};
+ <div class="acts"><button class="btn" ${on(el=>{if(!el.dataset.c){el.dataset.c=1;el.textContent='Tap again to reset question stats and mistakes';return}st.qs={};st.a=0;st.c=0;Object.keys(st.know||{}).forEach(k=>{if(k[0]==='q')delete st.know[k]});Object.keys(st.kb||{}).forEach(k=>{if(k[0]==='q')delete st.kb[k]});save();swap('prog',{});toast('Question stats and mistakes reset')})}>Reset question stats</button><button class="btn" ${on(el=>{if(!el.dataset.c){el.dataset.c=1;el.textContent='Tap again to erase progress, bookmarks and highlights';return}const{theme:t,seen,trees,snd,pmMin}=st;st=BLANK();Object.assign(st,{theme:t,seen,trees,snd,pmMin});save();swap('prog',{});toast('Progress reset')})}>Reset progress</button></div>`)};
 
 /* ---------- about ---------- */
 V.about=()=>{title('About');
@@ -3200,7 +3200,7 @@ fontSize();
 $('nav').innerHTML=TABS.map(([v,n,i])=>`<button data-v="${v}">${ic(i)}${n}</button>`).join('');
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>tab(b.dataset.v));
 $('back').innerHTML=ic('back');$('back').onclick=()=>history.back();
-const sndIc=()=>{$('snd').innerHTML=ic(SND.on?'snd':'mute');$('snd').setAttribute('aria-label',SND.on?'Sound on':'Sound off')};sndIc();$('snd').onclick=()=>{SND.on=!SND.on;sndIc();if(SND.on)SND.click();toast(SND.on?'Sound on':'Sound off')};
+const sndIc=()=>{$('snd').innerHTML=ic(SND.on?'snd':'mute');$('snd').setAttribute('aria-label',SND.on?'Sound on':'Sound off')};sndIc();$('snd').onclick=()=>{SND.on=!SND.on;st.snd=SND.on;save();sndIc();if(SND.on)SND.click();toast(SND.on?'Sound on':'Sound off')};
 $('abt').innerHTML=ic('info');$('abt').onclick=()=>{if(!cur||cur[0]!=='about')go('about')};
 $('theme').innerHTML=ic('moon');$('theme').onclick=()=>{st.theme=document.documentElement.dataset.theme==='dark'?'light':'dark';save();theme()};
 addEventListener('scroll',()=>{if(cur&&cur[0]==='read'){const h=document.documentElement;$('bar').style.width=(h.scrollTop/(h.scrollHeight-h.clientHeight||1)*100)+'%'}});
@@ -3238,7 +3238,8 @@ function mergeSt(B,L,R){const J=canon,O=v=>v&&typeof v==='object'&&!Array.isArra
 let syncing=null;
 /* write only if the cloud has not changed since it was read; otherwise read, merge and try again */
 let DOWN=0;addEventListener('pointerdown',()=>{DOWN=Date.now()},true);['pointerup','pointercancel'].forEach(t=>addEventListener(t,()=>{DOWN=0},true));
-function syncShow(){if(DOWN&&Date.now()-DOWN<15000){setTimeout(syncShow,600);return}theme();fontSize();if(!cur||cur[0]==='run'||document.querySelector('.stked,.nedit'))return;
+const sndApply=()=>{if(st.snd!=null&&st.snd!==SND.on){SND.on=st.snd;sndIc()}};
+function syncShow(){if(DOWN&&Date.now()-DOWN<15000){setTimeout(syncShow,600);return}theme();fontSize();sndApply();if(!cur||cur[0]==='run'||document.querySelector('.stked,.nedit'))return;
  const y=scrollY,k={open:T.open,tool:T.tool,min:T.min};savePos();render(...cur);if(cur[0]==='read'){Object.assign(T,k,{sel:[]});drawBar();scrollTo(0,y)}}
 async function syncOnce(){const key=SK,row=(await api(prq()+'&select=*'))[0];if(!row||key!==SK)return true;prof=row;LS.s('obg_prof',prof);
  const R=row.progress;let B=null,changed=false;try{B=JSON.parse(localStorage.getItem(key+'_base'))}catch(e){}
@@ -3252,13 +3253,17 @@ async function syncOnce(){const key=SK,row=(await api(prq()+'&select=*'))[0];if(
  return true}
 function push(){if(!sess||!navigator.onLine)return Promise.resolve();if(syncing)return syncing.then(()=>syncSoon());
  return syncing=(async()=>{try{for(let n=0;n<4&&!await syncOnce();n++);}catch(e){}finally{syncing=null}})()}
-function syncSoon(){if(!sess)return;clearTimeout(pushT);pushT=setTimeout(push,4000)}
+function syncSoon(){if(!sess)return;clearTimeout(pushT);pushT=setTimeout(()=>{pushT=0;push()},4000)}
 async function online(){if(!sess||!navigator.onLine)return;await push();paintMe();if(cur&&cur[0]==='profile')render('profile')}
+let pulledAt=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){if(pushT){clearTimeout(pushT);pushT=0;push()}}else if(Date.now()-pulledAt>15000){pulledAt=Date.now();online()}});
 addEventListener('online',()=>{online();syncQB();annCheck()});
+/* study trees live in st so they follow the account; the old device log is moved once */
+function treeMove(){try{if(localStorage.getItem('obg_pmig'))return;const l=(JSON.parse(localStorage.getItem('obg_pomo'))||{}).log||[];if(l.length){const t=st.trees||(st.trees={});l.forEach(x=>t[x.d]=x.m);save()}localStorage.setItem('obg_pmig','1')}catch(e){}}
+const treeAdd=(d,m)=>{(st.trees||(st.trees={}))[d]=m;save()},treeLog=()=>Object.entries(st.trees||{}).map(([d,m])=>({d:+d,m})),pmLen=n=>{st.pmMin=n;save()};
 function enter(){SK=sess?'obg2:'+sess.uid:'obg2';
  if(sess){try{if(!localStorage.getItem(SK)&&localStorage.getItem('obg2')&&!localStorage.getItem('obg_mig')){localStorage.setItem(SK,localStorage.getItem('obg2'));localStorage.setItem('obg_mig','1')}}catch(e){}}
  st=BLANK();try{Object.assign(st,JSON.parse(localStorage.getItem(SK))||{})}catch(e){try{localStorage.setItem(SK+'_bak',localStorage.getItem(SK))}catch(x){}}
- $('auth').hidden=true;theme();fontSize();paintMe();const l=LAST;LAST=null;tab('home');if(l&&(l[0]==='file'||BY[l[1].id]))go(...l);online();syncQB();if(navigator.onLine)annCheck()}
+ $('auth').hidden=true;treeMove();theme();fontSize();sndApply();paintMe();const l=LAST;LAST=null;tab('home');if(l&&(l[0]==='file'||BY[l[1].id]))go(...l);online();syncQB();if(navigator.onLine)annCheck()}
 function authUI(mode){const a=$('auth');a.hidden=false;const up=mode==='up',fg=mode==='forgot',rs=mode==='reset';
  const H={in:['Welcome back','Sign in to sync your progress'],up:['Create account','Your progress follows you on every device'],forgot:['Reset password','We’ll email you a reset link'],reset:['New password','Choose a new password']}[mode];
  a.innerHTML=`<div class="box"><div class="hero">${LG()}<b>${H[0]}</b><span>${H[1]}</span></div>
@@ -3338,9 +3343,10 @@ async function annCheck(){try{const r=await api('/rest/v1/announcements?select=i
 V.admin=async()=>{title('Admin');if(!isAdm())return tab('home');m.innerHTML='<p class="mut">Loading…</p>';
  let U=[],A=[];try{const PQ=x=>api('/rest/v1/profiles?select=full_name,username,university,batch,avatar_url,created_at,'+x+'a:progress->a,c:progress->c&order=created_at.desc');[U,A]=await Promise.all([PQ('last_seen,').catch(()=>PQ('')),api('/rest/v1/announcements?select=*&order=id.desc')])}catch(x){m.innerHTML=`<p class="err">${escA(x.message)}</p>`;return}
  const wk=U.filter(u=>Date.now()-new Date(u.created_at)<7*864e5).length,td=U.filter(u=>new Date(u.created_at).toDateString()===new Date().toDateString()).length;
- let seen=0;try{seen=+localStorage.getItem('obg_adm_seen')||0}catch(e){}
+ let seen=0;try{seen=Math.max(+localStorage.getItem('obg_adm_seen')||0,st.admSeen||0)}catch(e){}
  const NU=U.filter(u=>Date.parse(u.created_at)>(seen||Date.now()-7*864e5));
  if(U.length)try{localStorage.setItem('obg_adm_seen',Date.parse(U[0].created_at))}catch(e){}
+  if(U.length&&st.admSeen!==Date.parse(U[0].created_at)){st.admSeen=Date.parse(U[0].created_at);save()}
  const ans=U.reduce((n,u)=>n+(+u.a||0),0),cor=U.reduce((n,u)=>n+(+u.c||0),0);
  const row=u=>`<div class="urow"><span class="av">${u.avatar_url?`<img src="${escA(u.avatar_url)}" alt="">`:escA(u.full_name||'?')[0].toUpperCase()}</span><div><b>${escA(u.full_name)}</b><small>@${escA(u.username)}${u.university?' · '+escA(u.university):''}${u.batch?' · '+escA(u.batch):''}</small><small>Joined ${new Date(u.created_at).toLocaleDateString('en-GB')}${u.last_seen?' · Last seen '+new Date(u.last_seen).toLocaleString('en-GB',{dateStyle:'short',timeStyle:'short'}):''}</small></div><small>${+u.a||0} Q · ${u.a?Math.round(u.c/u.a*100):0}%</small></div>`;
  m.innerHTML=`<div class="card pst"><div><b>${U.length}</b><span class="mut">Users</span></div><div><b>${wk}</b><span class="mut">New this week</span></div><div><b>${ans?Math.round(cor/ans*100):0}%</b><span class="mut">Avg accuracy</span></div></div>
@@ -4626,7 +4632,7 @@ setInterval(()=>{if(box){if(vis(anchor))put();else close();return}
 const KEY='obg_pomo',AWAY=3e5;
 let P={min:25,run:null,log:[]};try{P={...P,...JSON.parse(localStorage.getItem(KEY))}}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(P))}catch(e){}};
-const day=d=>new Date(d).toDateString(),today=()=>P.log.filter(l=>day(l.d)===day(Date.now()));
+const day=d=>new Date(d).toDateString(),today=()=>treeLog().filter(l=>day(l.d)===day(Date.now()));
 const elapsed=(t=Date.now())=>{const r=P.run;return r?r.done+(r.from?Math.max(0,t-r.from):0):0};
 const fmt=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 const tree=p=>{const PT='M0 0C-6-1-7-9 0-10C7-9 6-1 0 0Z',circ=(a,f)=>a.map(v=>`<circle cx="${v[0]}" cy="${v[1]}" r="${v[2]}" fill="${f}"/>`).join('');
@@ -4656,7 +4662,7 @@ const btn=(a,t,c='')=>`<button class="${c}" data-pm="${a}">${t}</button>`;
 function open(){
  const r=P.run;
  if(r)show('timer',`<b>Study session</b><br><span id="pmTree" style="--g:${grow(elapsed()/r.len)}">${tree(elapsed()/r.len)}</span><div id="pmTime" style="font-size:40px">${fmt(r.len-elapsed())}</div><small>of ${r.len/6e4} min · ${today().length} trees today</small><br>${btn('pause',r.from?'Pause':'Resume','go')}${btn('end','End')}${btn('close','Hide')}`);
- else show('setup',`<b>Study session</b><br>${tree(1)}<div>Session length</div>${[25,40,50].map(n=>btn('len'+n,n+' min',P.min===n?'go':'')).join('')}<div>Custom <input id="pmMin" type="number" min="1" max="180" aria-label="Custom minutes"> min</div>${btn('start','Start studying','go')}${btn('close','Close')}`);
+ else P.min=st.pmMin||P.min,show('setup',`<b>Study session</b><br>${tree(1)}<div>Session length</div>${[25,40,50].map(n=>btn('len'+n,n+' min',P.min===n?'go':'')).join('')}<div>Custom <input id="pmMin" type="number" min="1" max="180" aria-label="Custom minutes"> min</div>${btn('start','Start studying','go')}${btn('close','Close')}`);
  if(!P.seen){P.seen=1;save();box.firstChild.insertAdjacentHTML('afterbegin','<div class="pmCard" dir="rtl">اختار مدة المذاكرة وابدأ، والشجرة بتكبر مع الوقت. لو ضغطت End قبل النهاية ما بتتحسب. ولو طلعت أكتر من 5 دقائق حنسألك كنت بتذاكر ولا لا.<br>'+btn('ok','فهمت')+'</div>')}
 }
 function paint(){
@@ -4665,7 +4671,7 @@ function paint(){
 }
 function wow(p){if(document.hidden){const go=()=>{if(!document.hidden){document.removeEventListener('visibilitychange',go);wow(p)}};return document.addEventListener('visibilitychange',go)}
  const d=document.createElement('div');d.className='pmWow';d.setAttribute('aria-hidden','true');d.innerHTML=tree(p);document.body.appendChild(d);setTimeout(()=>d.remove(),1250)}
-function finish(){wow(1);const m=P.run.len/6e4;P.log.push({d:Date.now(),m});P.run=null;save();show('done',`<b>Session complete!</b><br>${tree(1)}<div>${m} min · ${today().length} trees today</div>${btn('close','Done','go')}`);cards()}
+function finish(){wow(1);const m=P.run.len/6e4;treeAdd(Date.now(),m);P.run=null;save();show('done',`<b>Session complete!</b><br>${tree(1)}<div>${m} min · ${today().length} trees today</div>${btn('close','Done','go')}`);cards()}
 function check(){
  const r=P.run;if(!r||mode==='ask'||document.hidden)return;
  if(r.from&&r.seen&&Date.now()-r.seen>AWAY){show('ask',`<b>Were you studying?</b><p>You were away for ${Math.round((Date.now()-r.seen)/6e4)} min.</p>${btn('yes','Yes, count it','go')}${btn('no','No, pause there')}`);return}
@@ -4673,7 +4679,7 @@ function check(){
  const n=Math.floor(elapsed()/r.len*3);if(n>(r.stage||0)&&!document.hidden){r.stage=n;save();wow(n/3+.01)}
  if(r.from&&!document.hidden){r.seen=Date.now();save()}
 }
-const stats=()=>{const w=P.log.filter(l=>Date.now()-l.d<7*864e5),sum=a=>a.reduce((n,l)=>n+l.m,0);return `<b>Study sessions</b><div>Today: ${today().length} trees · ${sum(today())} min</div><div>Last 7 days: ${w.length} trees · ${sum(w)} min</div>`};
+const stats=()=>{const w=treeLog().filter(l=>Date.now()-l.d<7*864e5),sum=a=>a.reduce((n,l)=>n+l.m,0);return `<b>Study sessions</b><div>Today: ${today().length} trees · ${sum(today())} min</div><div>Last 7 days: ${w.length} trees · ${sum(w)} min</div>`};
 function cards(){
  const m=document.getElementById('m'),t=(document.querySelector('header h1')||{}).textContent||'';
  const home=t.trim()==='ObGynity',prog=/progress/i.test(t);
@@ -4685,7 +4691,7 @@ document.addEventListener('click',e=>{
  if(e.target.closest('#pmPill')){if(moved){moved=false;return}return open()}
  const b=e.target.closest('[data-pm]');if(!b)return;const a=b.dataset.pm,r=P.run;
  if(a==='open')open();else if(a==='close'){close();cards()}else if(a==='ok')b.parentNode.remove();
- else if(a.startsWith('len')){P.min=+a.slice(3);save();open()}
+ else if(a.startsWith('len')){P.min=+a.slice(3);pmLen(P.min);save();open()}
  else if(a==='start'){const v=box.querySelector('#pmMin').value,n=v?Math.round(+v):P.min;if(!(n>=1&&n<=180))return;P.run={len:n*6e4,done:0,from:Date.now(),seen:Date.now()};save();open()}
  else if(a==='pause'){if(r.from){r.done=elapsed();r.from=0}else{r.from=r.seen=Date.now()}save();open()}
  else if(a==='end'){P.run=null;save();open()}
