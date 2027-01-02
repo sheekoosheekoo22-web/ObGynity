@@ -1170,7 +1170,7 @@ NW.fresh=NW.fresh.filter(i=>{if(op[i]&&now-op[i]>=864e5){delete op[i];return fal
 const newA=(F,l)=>l.some(a=>F.has(String(a.id))),newF=(F,l)=>l.some(r=>F.has(nk(r)));
 const srcNew=(F,id)=>newA(F,ALL.filter(a=>DOCS[a.di].src===id))||newF(F,matOf(id));
 /* badge: "New" on the new item itself, a red dot on whatever contains it */
-function badge(fn){if(!/^\(\)\s*=>\s*go\(/.test(String(fn)))return'';let g;try{nwLoad();PROBE=[];fn();g=PROBE[0]}catch(e){}finally{PROBE=null}if(!g)return'';const[v,a={}]=g,F=freshSet(),P='<i class="newb">New</i>';
+function badge(fn){if(!cur||tabOf(cur[0])!=='lib')return'';if(!/^\(\)\s*=>\s*go\(/.test(String(fn)))return'';let g;try{nwLoad();PROBE=[];fn();g=PROBE[0]}catch(e){}finally{PROBE=null}if(!g)return'';const[v,a={}]=g,F=freshSet(),P='<i class="newb">New</i>';
  if(v==='read')return F.has(String(a.id))?P:'';if(v==='file'){const r=stAll().find(x=>x.id===a.id);return F.has(r?nk(r):'f:'+a.id)?P:''}let h=false;
  if(v==='group')h=srcNew(F,a.id);else if(v==='shift')h=newF(F,matOf(a.id||'sheets').filter(r=>dvOf(r)===a.d));else if(v==='topic')h=newA(F,TP[a.k].l)||newF(F,tpFiles(TP[a.k].name));
  else if(a.di!=null)h=newA(F,ALL.filter(x=>x.di===a.di&&(a.ci==null||x.ci===a.ci)));return h?NDOT:''}
@@ -1766,10 +1766,19 @@ erase:()=>BODY(6,20,21)+`<rect x="6" y="6" width="20" height="17" rx="6" fill="#
 const toolBtn=([k,n])=>{const c=T.color[k];return`<button class="tic ${T.tool===k?'on':''}" data-t="${k}" aria-label="${k==='sel'?'Text colour and size':n}" title="${k==='sel'?'Text':n}">${TIC[k]?`<svg viewBox="0 0 32 52" width="34" height="55" aria-hidden="true">${TIC[k](SW[c]||c)}</svg>`:`<span class="aico" style="--sc:${T.color.sel||'#1565c0'}">A</span>`}</button>`};
 const szmUI=()=>`<div class="tr" dir="rtl">${[['all','كامل'],['h','طول'],['w','عرض']].map(([k,n])=>`<button class="${T.szm===k?'on':''}" data-szm="${k}">${n}</button>`).join('')}</div>`;
 const szUI=(v,max)=>`<div class="szr" dir="ltr" style="--c:${SW[T.color[T.tool]]||T.color[T.tool]||'var(--head)'}"><i style="width:8px;height:8px"></i><span><input type="range" class="szin" min="0" max="${max}" step="1" value="${v}" aria-label="Size"></span><i style="width:22px;height:22px"></i></div>`;
+/* the pen keeps 10 colours in all: a new one takes the place of the least used */
+const penLow=(L,U,A,skip)=>L.filter(x=>x!==skip).reduce((m,x)=>(U[x]||0)<(U[m]||0)||((U[x]||0)===(U[m]||0)&&(A[x]||0)<(A[m]||0))?x:m);
+function penPal(){if(st.pp)return st.pp;const U=(st.cu||(st.cu={})).pen||(st.cu.pen={}),A=st.pa||(st.pa={});
+ /* first run: count what is already drawn with each colour */
+ const n={};Object.values(st.ink||{}).forEach(a=>(Array.isArray(a)?a:[]).forEach(k=>{if(k&&k.t==='pen'){n[k.c]=(n[k.c]||0)+1;A[k.c]=A[k.c]>1e9?A[k.c]:(A.seq=(A.seq||0)+1)}}));
+ for(const c in n)U[c]=Math.max(U[c]||0,n[c]);
+ const L=[...new Set(COLORS.pen.concat((st.cc||{}).pen||[]))];
+ while(L.length>10)L.splice(L.indexOf(penLow(L,U,A,T.color.pen)),1);
+ st.pp=L;if(st.cc)delete st.cc.pen;save();return L}
 function drawBar(){const el=$('tools');aPaint();if((T.tool!=='sel'||!T.open)&&T.sel.length){T.sel=[];T.redraw&&T.redraw()}el.className=T.open?'open':'';m.dataset.tool=T.tool==='hl'&&T.hm!=='line'?'marker':T.tool||'';
  if(!T.open){el.innerHTML=`<button class="fab" data-t="open" aria-label="Pens and highlighter">${ic('pencil')}</button>`;return}
  if(T.min){el.className='';el.innerHTML=`<div class="mini"><span class="hist">${arrows()}</span><button class="fab" data-t="expand" aria-label="Show tools">${ic('pencil')}</button><button class="xb" data-t="close" aria-label="Close pen and tools">✕</button></div>`;return}
-  const pal=(COLORS[T.tool]||[]).concat((st.cc||{})[T.tool]||[]),drawing=T.tool==='pen'||T.tool==='marker',free=T.tool==='hl'&&T.hm!=='line';
+  const pal=T.tool==='pen'?penPal():(COLORS[T.tool]||[]).concat((st.cc||{})[T.tool]||[]),drawing=T.tool==='pen'||T.tool==='marker',free=T.tool==='hl'&&T.hm!=='line';
  if(T.tool==='sel'){el.innerHTML=selBar();return}
  el.innerHTML=`<div class="tr">${TOOLS.map(toolBtn).join('')}</div>
  <div class="tr"${T.tool==='note'?' dir="rtl"':''}>${T.tool==='note'?'<small>لون النوت</small>':''}${pal.map(c=>`<button class="sw ${T.color[T.tool]===c?'on':''}" data-c="${c}" style="--c:${SW[c]||c}" aria-label="Colour"></button>`).join('')}${pal.length?`<button class="sw whb ${T.wheel?'on':''}" data-t="wheel" aria-label="Colour wheel"></button>`:''}${pal.length&&T.wheel?`<div class="whw"><div class="whl"></div><label>Darkness <input type="range" class="whd" min="0" max="70" value="${T.dk||0}"></label><i class="whp" style="background:${SW[T.color[T.tool]]||T.color[T.tool]}"></i><button data-t="wheel">OK</button></div>`:''}
@@ -2226,7 +2235,10 @@ function stkEdit(id,page,n,isNew){page.querySelectorAll('.stked').forEach(x=>x.r
  $('tools').addEventListener('change',e=>{if(e.target.classList.contains('szin')&&T.tool==='sel'&&T.sel.length){T.selAct('z'+e.target.value)}})}
 /* keep wheel colours */
 {const keep=used=>{const t=T.tool,base=COLORS[t],c=T.color[t];if(!base||!c)return;st.tc={...T.color};
- if(!base.includes(c)){const L=((st.cc||(st.cc={}))[t]||[]).slice(),U=(st.cu||(st.cu={}))[t]||(st.cu[t]={});
+ if(t==='pen'){const L=penPal().slice(),U=(st.cu||(st.cu={})).pen||(st.cu.pen={}),A=st.pa||(st.pa={});
+  if(!L.includes(c)){if(L.length<10)L.push(c);else{const low=penLow(L,U,A);L[L.indexOf(low)]=c;delete U[low];delete A[low]}A[c]=Date.now()}
+  if(used){U[c]=(U[c]||0)+1;A[c]=Date.now()}st.pp=L}
+ else if(!base.includes(c)){const L=((st.cc||(st.cc={}))[t]||[]).slice(),U=(st.cu||(st.cu={}))[t]||(st.cu[t]={});
   if(!L.includes(c)){while(L.length>=10){const low=L.reduce((m,x)=>(U[x]||0)<(U[m]||0)?x:m);L.splice(L.indexOf(low),1);delete U[low]}L.push(c)}
   if(used)U[c]=(U[c]||0)+1;st.cc[t]=L}save()};
  Object.assign(T.color,st.tc||{});
@@ -4533,7 +4545,7 @@ new MutationObserver(deco).observe(document.body,{childList:true,subtree:true});
 <style>.stk{padding:.35em .6em;border-width:1px;border-radius:.7em}.stk.f-q{border-radius:0}.stk.f-p{border-radius:1.4em 1.4em 1.4em 0}.stk.f-t{background:none!important;border-color:transparent!important;box-shadow:none;color:var(--ink)}.stk.f-o{background:var(--card)!important;color:var(--ink);border-width:2px}</style>
 <style>.stk{touch-action:pan-x pan-y;-webkit-touch-callout:none}.stk.lift{transform:scale(1.08);box-shadow:0 8px 22px #0007;opacity:1}</style>
 <style>header h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@media(max-width:480px){header{gap:3px;padding-left:8px;padding-right:8px}header .ib{width:34px;height:34px}header img{max-width:32px}}</style>
-<style>#tools .szr{width:100%;display:flex;align-items:center;gap:10px}#tools .szr i{flex:none;border-radius:50%;background:var(--c)}#tools .szr span{flex:1;position:relative;height:34px}#tools .szr span::before{content:'';position:absolute;inset:8px 0;background:color-mix(in srgb,var(--c) 35%,var(--line));clip-path:polygon(0 42%,100% 0,100% 100%,0 58%);border-radius:9px}#tools .szin{position:relative;width:100%;height:34px;margin:0;background:none;-webkit-appearance:none;appearance:none;touch-action:none}#tools .szin::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:#fff;border:6px solid var(--c);box-shadow:0 2px 7px #0005}#tools .szin::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#fff;border:6px solid var(--c)}</style>
+<style>#tools .szr{width:100%;display:flex;align-items:center;gap:10px}#tools .szr i{flex:none;border-radius:50%;background:var(--c)}#tools .szr span{flex:1;position:relative;height:34px}#tools .szr span::before{content:'';position:absolute;top:8px;right:0;bottom:8px;left:0;background:var(--c);opacity:.4;clip-path:polygon(0 42%,100% 0,100% 100%,0 58%);border-radius:9px}#tools .szin{position:relative;width:100%;height:34px;margin:0;background:none;-webkit-appearance:none;appearance:none;touch-action:none}#tools .szin::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:#fff;border:6px solid var(--c);box-shadow:0 2px 7px #0005}#tools .szin::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#fff;border:6px solid var(--c)}</style>
 <style>#tools button.pk{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 8px}#tools button.pk small{font-size:11px}</style>
 <style>#tools{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}#tools.lift{transform:scale(1.04);filter:drop-shadow(0 8px 14px #0006)}
 #coach{position:fixed;z-index:9500;width:min(250px,calc(100vw - 24px));box-sizing:border-box;background:var(--card);color:var(--head);border:2px solid var(--sky);border-radius:16px;padding:10px 12px;box-shadow:0 10px 26px -8px #0007;font-size:14px;line-height:1.6;text-align:right;animation:coachIn .25s ease-out}
