@@ -1159,8 +1159,11 @@ const nwSave=()=>{try{localStorage.setItem('obg_new',JSON.stringify(NW))}catch(e
 /* files written in the code are tracked by title, so inserting one does not shift the others */
 const stAll=()=>[...STMAT,...STMAT2,...STMATC,...STTR],nk=r=>r.st?'s:'+r.title:'f:'+r.id;
 function nwIds(){let f=[];try{f=(mats()||[]).map(nk)}catch(e){}return ALL.map(a=>String(a.id)).concat(f,stAll().map(nk))}
-function nwLoad(){if(NW)return;try{NW=JSON.parse(localStorage.getItem('obg_new'))}catch(e){}if(!NW){NW={known:nwIds(),fresh:[],cloud:0,st:1};nwSave();return}
- if(!NW.st){NW.known.push(...stAll().map(nk));NW.st=1;nwSave()}nwSync()}
+function nwLoad(){if(NW)return;try{NW=JSON.parse(localStorage.getItem('obg_new'))}catch(e){}if(!NW){NW={known:nwIds(),fresh:[],cloud:0,st:1,dto:1};nwSave();return}
+ if(!NW.st){NW.known.push(...stAll().map(nk));NW.st=1;nwSave()}
+ /* one time: mark Dr. Talab OSCE check lists, added without a badge */
+ if(!NW.dto){const l=ALL.map(a=>String(a.id)).filter(i=>i.startsWith('DT:O')),at=NW.at||(NW.at={}),now=Date.now();l.forEach(i=>{if(!NW.known.includes(i))NW.known.push(i);if(!NW.fresh.includes(i))NW.fresh.push(i);at[i]=now});if(NW.op)l.forEach(i=>delete NW.op[i]);NW.dto=1;nwSave()}
+ nwSync()}
 function nwSync(){const k=new Set(NW.known),add=nwIds().filter(i=>!k.has(i));if(!add.length)return;NW.known.push(...add);const nu=NW.cloud?add:add.filter(i=>!i.startsWith('f:')),at=NW.at||(NW.at={}),now=Date.now();NW.fresh.push(...nu);nu.forEach(i=>at[i]=now);nwSave()}
 function nwSeen(id){nwLoad();if(id.startsWith('f:')){const r=stAll().find(x=>'f:'+x.id===id);if(r)id=nk(r)}const i=NW.fresh.indexOf(id);if(i>-1){NW.fresh.splice(i,1);if(NW.at)delete NW.at[id];nwSave()}}
 const NDOT='<i class="ndot" role="img" aria-label="New inside"></i>';
